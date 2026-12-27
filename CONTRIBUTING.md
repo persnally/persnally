@@ -35,7 +35,7 @@ cd web && npm install && npm run dev
 ## Project structure
 
 ```
-persnallyd/   # the product + the published npm package (`persnally`):
+persnallyd/   # the product, shipped as self-contained downloads (scripts/package-native.mjs):
               #   SQLite event store, extractors, importers, daemon, dashboard, MCP adapter
 web/          # marketing site (Next.js -> Vercel)
 docs/         # EVENT_SCHEMA.md, ARCHITECTURE.md, CONTEXT_DEPTH.md
@@ -49,6 +49,10 @@ experiments/  # Phase-0 validation scripts (standalone)
 3. Verify locally before pushing: `cd persnallyd && npm run lint && npm run build && npm test` (strict `tsc --noEmit`, ESLint, and the full suite incl. the MCP protocol e2e must all be clean).
 4. Open a PR with a clear description: what changed, why, how it was verified, known risks.
 5. `dev` requires passing status checks before merge — persnallyd (lint + type check + build + test), the install smoke matrix, CodeQL, Dependency Review, gitleaks, and an `npm audit` gate all run on every PR. A red check means something real; don't merge past it.
+
+### Releasing
+
+Bump `persnallyd/package.json` and `CHANGELOG.md` in a PR to `dev`. After it merges, push a `v<version>` tag on that commit. `release.yml` tests it, packages every platform and publishes the GitHub Release that `persnally.com/install.sh` downloads from.
 
 ### Security & data hygiene
 

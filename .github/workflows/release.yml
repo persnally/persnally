@@ -1,0 +1,44 @@
+name: Release
+
+# Push a tag to release: `git tag v3.4.0 <sha on dev> && git push origin v3.4.0`.
+# Builds the downloads persnally.com/install.sh fetches and publishes them as a
+# GitHub Release. The release appears only once every file is uploaded, so
+# "latest" never points at a half-finished one.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: The tag matches package.json and has a changelog entry
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          test "$(node -p 'require("./persnallyd/package.json").version')" = "$version"
+          awk -v h="## [$version]" 'index($0, "## [") == 1 { on = index($0, h) == 1; next } on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+
+      - name: Test
+        working-directory: persnallyd
+        run: npm ci && npm test
+
+      - name: Package every platform
+        working-directory: persnallyd
+        run: node scripts/package-native.mjs
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md persnallyd/native/*

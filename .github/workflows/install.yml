@@ -1,8 +1,8 @@
 name: Install smoke
 
-# Proves the PUBLISHED artifact installs and runs on a clean machine across
-# OS/arch/Node — catches the native-module (better-sqlite3) breakage class
-# before users do. Unconditional on main/dev, despite the macOS/Windows
+# Proves the download people install works on a clean machine, through the same
+# install.sh / install.ps1 they run — catches packaging and native-module
+# (better-sqlite3) breakage before users do. Unconditional on main/dev, despite the macOS/Windows
 # minutes cost: this job is a required branch check, and a required check
 # tied to a path filter never reports (so never unblocks a merge) on any PR
 # that happens not to touch persnallyd/**. So the job always runs, and its
@@ -30,7 +30,7 @@ jobs:
       fail-fast: false # one platform failing must not hide the others
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [22] # better-sqlite3 13.x requires >=22 (Node 20 is EOL and unsupported)
+        node: [22] # builds the package; what installs carries its own Node
     defaults:
       run:
         shell: bash # one script across Linux/macOS/Windows runners
@@ -44,7 +44,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" -q '.[].filename')
-          if grep -qE '^(persnallyd/|README\.md$|LICENSE$|\.github/workflows/install\.yml$)' <<<"$files"; then
+          if grep -qE '^(persnallyd/|web/public/install\.|README\.md$|LICENSE$|CHANGELOG\.md$|\.github/workflows/install\.yml$)' <<<"$files"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -61,32 +61,52 @@ jobs:
           cache: npm
           cache-dependency-path: persnallyd/package-lock.json
 
-      - name: Build the publish artifact (tarball)
+      - name: Build this platform's download
         if: steps.scope.outputs.run == 'true'
         working-directory: persnallyd
         run: |
           npm ci
           npm run build
-          # Match what `npm publish` ships: prepublishOnly copies these in.
-          cp ../README.md ../LICENSE .
-          npm pack
+          node scripts/package-native.mjs "$(node -p 'process.platform + "-" + process.arch')"
 
-      - name: Install the tarball globally (clean, production deps only)
-        if: steps.scope.outputs.run == 'true'
-        working-directory: persnallyd
-        run: npm install -g ./persnally-*.tgz
+      - name: Install it the way a user does
+        if: steps.scope.outputs.run == 'true' && runner.os != 'Windows'
+        run: |
+          PERSNALLY_DOWNLOAD_BASE="file://$PWD/persnallyd/native" bash < web/public/install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Smoke — bins resolve, native SQLite loads, store initializes
+      - name: Install it the way a user does (Windows)
+        if: steps.scope.outputs.run == 'true' && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:PERSNALLY_DOWNLOAD_BASE = "file:///$($PWD.Path.Replace('\', '/'))/persnallyd/native"
+          Get-Content -Raw web/public/install.ps1 | Invoke-Expression
+          persnally --version
+          "$env:LOCALAPPDATA\Programs\persnally\bin" >> $env:GITHUB_PATH
+
+      - name: Smoke — bins resolve, SQLite loads, daemon serves, no Node needed
         if: steps.scope.outputs.run == 'true'
         run: |
           set -euo pipefail
-          # All three bins must be on PATH (don't execute persnally-mcp — it's a
-          # stdio server and would block waiting on input).
+          # Don't execute persnally-mcp: it is a stdio server and would block.
           command -v persnally persnallyd persnally-mcp
-          # Running the CLI imports better-sqlite3 — if the native binary is broken
-          # for this OS/arch/Node, this line crashes at import.
-          persnallyd | head -1
-          # init opens/creates the DB → exercises the native module end to end.
-          DIR="$(mktemp -d)"
-          PERSNALLY_DIR="$DIR" persnallyd init
-          PERSNALLY_DIR="$DIR" persnallyd status
+          # Take the runner's own Node off PATH: users may have none.
+          PATH="$(tr ':' '\n' <<<"$PATH" | while read -r d; do [ -e "$d/node" ] || [ -e "$d/node.exe" ] || printf '%s:' "$d"; done)"
+          if command -v node; then echo "node is still on PATH"; exit 1; fi
+          persnally init
+          persnally start
+          persnally status
+          mkdir -p "$HOME/.cursor"
+          persnally connect cursor
+          grep -q runtime "$HOME/.cursor/mcp.json"
+          persnally stop
+
+      - name: Upgrade in place restarts the daemon and keeps the data
+        if: steps.scope.outputs.run == 'true' && runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          persnally start
+          PERSNALLY_DOWNLOAD_BASE="file://$PWD/persnallyd/native" bash < web/public/install.sh | tee out.txt
+          grep -q restarted out.txt
+          persnally status
+          persnally stop
