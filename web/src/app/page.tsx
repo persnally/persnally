@@ -34,8 +34,8 @@ export default function Home() {
         <Yours />
         <Pricing />
         <Install />
-        <Footer />
       </main>
+      <Footer />
       <Effects />
     </>
   );

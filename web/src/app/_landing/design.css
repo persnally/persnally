@@ -1491,7 +1491,7 @@ video.rec{display:block;width:100%;height:auto;background:var(--ds-color-surface
 .rd-im{grid-column:1 / -1;font-size:17px;font-weight:400;color:var(--ink-2)}
 @keyframes rd-run{to{transform:translateX(-100%)}}
 @media (prefers-reduced-motion:no-preference){.rd{animation:rd-run 36s linear infinite}.rd-run:hover .rd{animation-play-state:paused}}
-@media (prefers-reduced-motion:reduce){.rd-run{-webkit-mask-image:none;mask-image:none}.rd{flex-wrap:wrap;row-gap:12px}.rd[aria-hidden]{display:none}}
+@media (prefers-reduced-motion:reduce){.rd-run{-webkit-mask-image:none;mask-image:none}.rd{flex:0 1 100%;flex-wrap:wrap;row-gap:12px}.rd[aria-hidden]{display:none}}
 @media (max-width:760px){
   .readby{grid-template-columns:minmax(0,1fr);padding:0 0 24px}
   .rd-k,.rd-run,.rd-im{grid-column:1}

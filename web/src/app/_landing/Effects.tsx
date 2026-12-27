@@ -65,12 +65,17 @@ export default function Effects() {
       }
       toast.textContent = ok ? "Copied" : "Copy blocked: the line is selected, copy it";
       if (!ok) return;
-      const label = b.getAttribute("aria-label") ?? "";
       b.classList.add("done");
       b.setAttribute("aria-label", "Copied");
-      timers.push(window.setTimeout(() => { b.classList.remove("done"); b.setAttribute("aria-label", label); toast.textContent = ""; }, 1600));
+      window.clearTimeout(resets.get(b));
+      const t = window.setTimeout(() => { b.classList.remove("done"); b.setAttribute("aria-label", labels.get(b) ?? ""); toast.textContent = ""; }, 1600);
+      resets.set(b, t);
+      timers.push(t);
     };
     const buttons = [...document.querySelectorAll<HTMLElement>(".copy")];
+    // Read once at bind time: a second click inside 1.6s would otherwise save "Copied" as the label.
+    const labels = new Map(buttons.map((b) => [b, b.getAttribute("aria-label") ?? ""]));
+    const resets = new Map<HTMLElement, number>();
     buttons.forEach((b) => b.addEventListener("click", onCopy));
 
     // The compact bar shows once the fold's own nav has scrolled away.
