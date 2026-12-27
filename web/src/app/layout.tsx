@@ -1,28 +1,19 @@
 import type { Metadata } from "next";
-import { Instrument_Serif, Newsreader, Geist_Mono } from "next/font/google";
+import { preload } from "react-dom";
 import { OpenPanelComponent } from "@openpanel/nextjs";
 import { GITHUB, NPM, PRODUCT_HUNT, SITE } from "@/lib/links";
-import "./globals.css";
+import "./_landing/design.css";
 
 // OpenPanel client id (public browser key) — kept out of source. Set
 // NEXT_PUBLIC_OPENPANEL_CLIENT_ID in .env.local for dev and in your host for prod.
 const OPENPANEL_CLIENT_ID = process.env.NEXT_PUBLIC_OPENPANEL_CLIENT_ID;
 
-const display = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-instrument",
-});
-const text = Newsreader({ subsets: ["latin"], style: ["normal", "italic"], variable: "--font-newsreader" });
-const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
-
 const description =
-  "Persnally builds a model of you from your own AI history, on your machine, and every AI you use reads it. So every AI finally knows you.";
+  "Persnally builds a model of you from your own AI history, on your machine, and every AI you use reads it.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
-  title: "Persnally — a model of you, on your machine",
+  title: "Persnally: so every AI finally knows you",
   description,
   applicationName: "Persnally",
   authors: [{ name: "Persnally", url: SITE }],
@@ -42,7 +33,7 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
-    title: "Persnally — so every AI finally knows you",
+    title: "Persnally: so every AI finally knows you",
     description,
     url: SITE,
     siteName: "Persnally",
@@ -51,7 +42,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Persnally — so every AI finally knows you",
+    title: "Persnally: so every AI finally knows you",
     description,
   },
 };
@@ -102,10 +93,14 @@ const jsonLd = {
   ],
 };
 
+// The fold sets in Switzer 300 (headline) and 400 (text); fetch both before CSS discovers them.
+const FOLD_FONTS = ["/fonts/switzer-300.woff2", "/fonts/switzer-400.woff2"];
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  FOLD_FONTS.forEach((href) => preload(href, { as: "font", type: "font/woff2", crossOrigin: "anonymous" }));
   return (
-    <html lang="en" className={`${display.variable} ${text.variable} ${mono.variable}`}>
-      <body className="antialiased">
+    <html lang="en">
+      <body>
         {/* `<` escaped per Next's JSON-LD guide: JSON.stringify does not do it,
             and no future value here should be able to close the script tag. */}
         <script
