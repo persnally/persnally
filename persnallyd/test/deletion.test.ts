@@ -285,3 +285,92 @@ describe("a forget during synthesis wins over the synthesis", () => {
     store.close();
   });
 });
+
+describe("forgetting a topic takes the claims an import wrote about it", () => {
+  const at = (conversation?: string) => ({
+    kind: "import" as const, batch: "batch-1", file: "conversations.json",
+    ...(conversation ? { conversation_uuid: conversation } : {}),
+  });
+  const topicIn = (name: string, conversation: string, source = "import:claude") =>
+    newEvent("signal.topic", source, {
+      topic: name, weight: 0.9, intent: "building", sentiment: "positive", depth: "deep", category: "health", entities: [],
+    }, at(conversation));
+  const claim = (text: string, conversation?: string, source = "import:claude", evidence = "said so") =>
+    newEvent("signal.assertion", source, { claim: text, kind: "fact", confidence: 0.8, evidence }, at(conversation));
+  const left = (store: EventStore, ...events: { id: string }[]) => events.map((e) => store.getEvents([e.id]).length);
+
+  test("a paraphrased claim from the same conversation goes, on disk too", () => {
+    const { store, path } = freshStore();
+    const paraphrase = claim("is rehabbing a quokkazoomancy", "c1");
+    store.append([topicIn("knee surgery", "c1"), paraphrase]);
+    store.rebuild();
+    assert.equal(store.forgetTopic("knee surgery"), 2);
+    assert.deepEqual(left(store, paraphrase), [0]);
+    assert.equal(onDiskBytes(path).includes("quokkazoomancy"), false);
+    store.close();
+  });
+
+  test("a claim derived from one of those goes too", () => {
+    const { store } = freshStore();
+    const direct = claim("prefers morning rehab", "c1");
+    const derived = newEvent("signal.assertion", "system",
+      { claim: "plans around recovery", kind: "behavior", confidence: 0.8, evidence: "pattern" },
+      { kind: "derived", from: [direct.id] });
+    store.append([topicIn("knee surgery", "c1"), direct, derived]);
+    store.rebuild();
+    assert.equal(store.forgetTopic("knee surgery"), 3);
+    assert.deepEqual(left(store, derived), [0]);
+    store.close();
+  });
+
+  test("a memory-snapshot claim goes when its claim or evidence names the topic", () => {
+    const { store } = freshStore();
+    const named = claim("is recovering from Knee-Surgery");
+    const cited = claim("is off running", undefined, "import:claude", "mentioned knee surgery in May");
+    store.append([topicIn("knee surgery", "c1"), named, cited]);
+    store.rebuild();
+    store.forgetTopic("knee surgery");
+    assert.deepEqual(left(store, named, cited), [0, 0]);
+    store.close();
+  });
+
+  test("a claim left by an earlier forget is found by name alone", () => {
+    const { store } = freshStore();
+    const orphan = claim("is recovering from knee surgery");
+    store.append([orphan]);
+    store.rebuild();
+    assert.equal(store.forgetTopic("knee surgery"), 1);
+    store.close();
+  });
+
+  test("a topic spread over hundreds of conversations loses the claims from all of them", () => {
+    const { store } = freshStore();
+    const pairs = Array.from({ length: 600 }, (_, i) => [topicIn("knee surgery", `c${i}`), claim(`note ${i}`, `c${i}`)]);
+    store.append(pairs.flat());
+    store.rebuild();
+    assert.equal(store.forgetTopic("knee surgery"), 1200);
+    store.close();
+  });
+
+  test("claims from other conversations and other sources stay", () => {
+    const { store } = freshStore();
+    const other = claim("chose SQLite over Postgres", "c2");
+    const sameIdOtherSource = claim("prefers tabs", "c1", "import:chatgpt");
+    const partOfAWord = claim("reads about trust");
+    store.append([topicIn("rust", "c1"), other, sameIdOtherSource, partOfAWord]);
+    store.rebuild();
+    assert.equal(store.forgetTopic("rust"), 1);
+    assert.deepEqual(left(store, other, sameIdOtherSource, partOfAWord), [1, 1, 1]);
+    store.close();
+  });
+
+  test("a two-letter topic is not matched against prose", () => {
+    const { store } = freshStore();
+    const prose = claim("likes to go slowly");
+    store.append([topicIn("go", "c1"), prose]);
+    store.rebuild();
+    assert.equal(store.forgetTopic("go"), 1);
+    assert.deepEqual(left(store, prose), [1]);
+    store.close();
+  });
+});

@@ -79,7 +79,7 @@ persnally dashboard                  # see it, with evidence for every claim
 
 - **Event-sourced.** Everything is an append-only event; the profile and interest graph are *derived views* you can rebuild or delete at will.
 - **Provenance-complete.** Every claim in your profile links to the exact events behind it — the dashboard's "why does it think this?" is a real answer, not a guess.
-- **Truly deletable.** `persnally forget <topic>` hard-deletes the events *and* everything derived from them. No tombstones, no residue.
+- **Truly deletable.** `persnally forget <topic>` hard-deletes its events, every claim from the conversations it came up in, and everything derived from them, then drops the written profile so it can't repeat it. No tombstones. One limit: a claim from a chat app's memory snapshot belongs to no conversation, so it goes only if it names the topic.
 - **Yours to take.** `persnally export` writes the whole store — events, profile, interests, voice — to a file you keep. No lock-in to prove.
 - **Deterministic reads.** Serving context to an AI never calls a model — it's instant, free, and works offline. Models run only at import and synthesis.
 

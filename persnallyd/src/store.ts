@@ -6,7 +6,7 @@
 import Database from "better-sqlite3";
 import { dirname, join } from "node:path";
 import { topicWeight, type WeightSignal } from "./decay.js";
-import { newEvent, normalizeTopic, validateEvent, type PersnallyEvent } from "./events.js";
+import { newEvent, normalizeTopic, validateEvent, type EventType, type PersnallyEvent } from "./events.js";
 import { loadConfig } from "./config.js";
 import { DATA_DIR, ensurePrivateDir, ensurePrivateFile } from "./paths.js";
 import { assemblePack, type StyleSignal } from "./stylometry.js";
@@ -927,7 +927,6 @@ export class EventStore {
     return toDelete.length;
   }
 
-  /** Hard-deletes matching topic events plus derived events referencing them, then rebuilds. */
   /**
    * Every event behind the row that displays this topic. Falls back to payload
    * matching when the key names an absorbed phrasing rather than the canonical
@@ -963,12 +962,52 @@ export class EventStore {
     return own;
   }
 
+  /**
+   * Claims a topic delete must take with it that no `from` chain reaches: an
+   * import writes them beside the topics, linked only by conversation.
+   *
+   * - Same conversation as a deleted topic event: all of them go, including
+   *   those that read as unrelated. The model saw the whole conversation when it
+   *   wrote each claim, and a paraphrase can't be told apart by its words.
+   * - Any other claim that names the topic. This is the only handle on claims
+   *   from a memory snapshot, which belong to no conversation; one that
+   *   describes the topic in other words is not found.
+   */
+  private addTopicClaims(ids: Set<string>, topic: string): void {
+    const names = new Set([topic]);
+    const conversations = new Set<string>();
+    const conversationKey = (e: PersnallyEvent): string | null =>
+      e.provenance.kind === "import" && e.provenance.conversation_uuid
+        ? JSON.stringify([e.source, e.provenance.conversation_uuid]) : null;
+    // Not getEvents(): it caps the ids it looks up, and a long-running topic has more.
+    const ofType = (type: EventType): PersnallyEvent[] =>
+      this.db.prepare("SELECT * FROM events WHERE type = ?").all(type).map(rowToEvent);
+    for (const e of ofType("signal.topic")) {
+      if (!ids.has(e.id)) continue;
+      names.add(String(e.payload.topic));
+      const key = conversationKey(e);
+      if (key) conversations.add(key);
+    }
+    // Under three characters ("go", "ai") a name matches too much ordinary prose.
+    const phrases = [...names].map(asWords).filter((n) => n.trim().length >= 3);
+    for (const c of ofType("signal.assertion")) {
+      const key = conversationKey(c);
+      const text = asWords(`${String(c.payload.claim)} ${String(c.payload.evidence)}`);
+      if ((key && conversations.has(key)) || phrases.some((p) => text.includes(p))) ids.add(c.id);
+    }
+  }
+
+  /** Hard-deletes a topic's events, the claims written about it and everything derived from either, then rebuilds. */
   forgetTopic(topic: string): number {
     const key = normalizeTopic(topic);
     // Rows are merged, so what the user sees as one interest can span several
     // phrasings. Delete the whole row they were looking at — a partial delete
     // would leave the topic on screen after reporting it forgotten.
-    const deleted = this.deleteWithDescendants(() => this.topicEventIds(key));
+    const deleted = this.deleteWithDescendants(() => {
+      const ids = this.topicEventIds(key);
+      this.addTopicClaims(ids, topic);
+      return ids;
+    });
     this.rebuild();
     this.reclaim();
     return deleted;
@@ -1108,6 +1147,11 @@ export class EventStore {
   close(): void {
     this.db.close();
   }
+}
+
+/** Lowercased words, space-delimited at both ends, so `includes` matches whole words only. */
+function asWords(text: string): string {
+  return ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 }
 
 function rowToEvent(row: unknown): PersnallyEvent {
