@@ -8,6 +8,7 @@ Forgetting something now reaches what the AI wrote about it, not only what you s
 
 ### Added
 
+- **An installer that needs neither Node nor npm.** `curl -fsSL https://persnally.com/install.sh | bash` on macOS and Linux, `irm https://persnally.com/install.ps1 | iex` on Windows. It carries its own runtime, installs into your home directory, starts `persnally setup`, and upgrades when you run it again. New versions are published this way and no longer to npm. If you installed with npm, run `npm uninstall -g persnally` first, then the installer, then `persnally connect --all` and `persnally restart`, so your AI apps start the new copy.
 - **The dashboard opens on Answers.** Every question an agent asked, with its confidence, the evidence behind it and your verdict, led by how many were answered this week. The portrait moves to its own tab. This is the workspace dashboard that shipped on `/next`; it now lives at `/`, `/next` still works, and the classic page is gone.
 - **Imports extract what you decided.** Each conversation now yields up to three claims (a choice, a rejected option, a lasting preference) along with its topics, in the same model call. Before this, claims came only from the app's own memory summary, which left little evidence for answering questions outside code. Conversations you already imported keep what they have; `persnally import <source> <path> --reextract` reads them again, which can also bring back a topic you forgot, because it is still in the source file.
 
@@ -23,6 +24,7 @@ Forgetting something now reaches what the AI wrote about it, not only what you s
 - **`persnally_ask` sent back answers it had good evidence for.** Any tool named in passing ("grep the logs") was treated as a tool choice and lost its citations, and a claim read from prose could never reach the confidence threshold. An engine outage is now reported as an outage, not as low confidence.
 - **The newer claude.ai export layout is read in full.** Its `memories/` folder was silently skipped.
 - **Dashboard:** a failed or late refresh no longer clears the rows on screen or undoes a verdict you just gave, and long search results wrap properly.
+- **`persnally restart` keeps the port** the daemon was started on, instead of going back to the default.
 - The daemon log has timestamps, and one line per question asked.
 
 ### Security

@@ -70,7 +70,7 @@ describe("incident: the CLI lost its executable bit", () => {
     const c = checkBins(facts({ bins: [{ name: "persnally-mcp", path: null, executable: false }] }));
     assert.equal(c.level, "fail");
     assert.match(c.title, /Not on PATH/);
-    assert.match(c.fix!, /npm install -g/);
+    assert.match(c.fix!, /persnally\.com\/install\.(sh|ps1)/);
   });
 
   test("Windows has no executable bit, so it is not treated as breakage", () => {

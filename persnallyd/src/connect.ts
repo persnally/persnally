@@ -16,6 +16,14 @@ export const CLIENTS = [
 export type Client = (typeof CLIENTS)[number];
 
 /**
+ * What clients launch the MCP server with. The installer ships its own Node
+ * and must name it: the machine may have none. An npm install says "node",
+ * because its own path would go stale at the user's next Node upgrade.
+ */
+const bundledNode = join(import.meta.dirname, "..", "..", "runtime", process.platform === "win32" ? "node.exe" : "node");
+const NODE = existsSync(bundledNode) ? bundledNode : "node";
+
+/**
  * Where each client's MCP entry lives. They agree on stdio and disagree on
  * everything else, so the shape is explicit per client rather than assumed:
  *
@@ -53,7 +61,7 @@ function tomlString(s: string): string {
 function codexBlock(serverPath: string, client: Client, token: string): string {
   return [
     "[mcp_servers.persnally]",
-    `command = ${tomlString("node")}`,
+    `command = ${tomlString(NODE)}`,
     `args = [${tomlString(serverPath)}]`,
     "",
     "[mcp_servers.persnally.env]",
@@ -146,11 +154,11 @@ function serverEntry(shape: Exclude<Shape, "toml">, serverPath: string, client: 
   const env = { PERSNALLY_CLIENT: client, PERSNALLY_CLIENT_TOKEN: token };
   switch (shape) {
     case "context_servers":
-      return { source: "custom", command: { path: "node", args: [serverPath], env } };
+      return { source: "custom", command: { path: NODE, args: [serverPath], env } };
     case "servers":
-      return { type: "stdio", command: "node", args: [serverPath], env };
+      return { type: "stdio", command: NODE, args: [serverPath], env };
     case "mcpServers":
-      return { command: "node", args: [serverPath], env };
+      return { command: NODE, args: [serverPath], env };
   }
 }
 
@@ -188,7 +196,13 @@ export function connectClient(client: Client): string | null {
 }
 
 // The hook self-renders the SessionStart envelope (`context --hook`), so no jq dependency.
-const SESSION_START_COMMAND = "persnallyd context --hook --client=claude-code 2>/dev/null";
+// The installer's copy is named by path: ~/.local/bin may not be on PATH, and a
+// hook that can't find its command says nothing. Forward slashes, because
+// Claude Code runs hooks through Git Bash on Windows.
+const HOOK_BIN = existsSync(bundledNode)
+  ? [bundledNode, join(import.meta.dirname, "cli.js")].map((p) => `"${p.replaceAll("\\", "/")}"`).join(" ")
+  : "persnallyd";
+const SESSION_START_COMMAND = `${HOOK_BIN} context --hook --client=claude-code 2>/dev/null`;
 
 /**
  * True when a Persnally Claude Code plugin that ships our SessionStart hook is
