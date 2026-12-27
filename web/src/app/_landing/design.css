@@ -2642,11 +2642,11 @@ h1 span:first-child{margin-left:-.033em}
 @media (max-width:760px){#how .sg-wf .sg-sheet{padding:44px 20px 24px}#how .sg-wf .sg-w{width:100%}#how .sg-wf .sg-wb{grid-template-columns:minmax(0,1fr)}}
 
 /* footer: the wordmark whole, set to the column's width, under the links (no empty strip, no cut letters) */
-main .foot{min-height:0!important;container-type:inline-size}
-main .foot>.box{flex:none}
-main .foot .legal{margin-top:72px}
-main .foot .wm,main .foot>.wm{position:relative;order:2;left:auto;bottom:auto;transform:none;align-self:center;margin:40px 0 0;font-size:calc((100cqw - 2 * var(--gut,40px)) / 3.9)!important;line-height:1.08;text-align:center}
-@media (max-width:760px){main .foot .legal{margin-top:48px}main .foot .wm{margin-top:28px}}
+.foot{min-height:0!important;container-type:inline-size}
+.foot>.box{flex:none}
+.foot .legal{margin-top:72px}
+.foot .wm,.foot>.wm{position:relative;order:2;left:auto;bottom:auto;transform:none;align-self:center;margin:40px 0 0;font-size:calc((100cqw - 2 * var(--gut,40px)) / 3.9)!important;line-height:1.08;text-align:center}
+@media (max-width:760px){.foot .legal{margin-top:48px}.foot .wm{margin-top:28px}}
 
 /* ══ round 49 ══ */
 /* 1 · § compare: the ×38 and what it counts read together */
@@ -2676,9 +2676,9 @@ main .foot .wm,main .foot>.wm{position:relative;order:2;left:auto;bottom:auto;tr
 /* install: one box style — the ask-your-AI box wears the command's pill */
 #install .pill.ai{background:var(--ds-color-surface-raised);border:1px solid var(--ink);border-radius:28px}
 /* footer: Contact and Legal share a column; the wordmark one step darker */
-main .foot-cols{grid-template-columns:repeat(3,minmax(0,1fr))!important}
-main .foot-cols .fh2{margin-top:28px}
-main .foot .wm{color:var(--ds-color-plate-hover)}
+.foot-cols{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.foot-cols .fh2{margin-top:28px}
+.foot .wm{color:var(--ds-color-plate-hover)}
 /* 2 · § check at phone width: the Data window at its real size, four rows */
 @media (max-width:760px){
   .sg-data .sg-w{zoom:1!important;width:100%!important}
@@ -2811,11 +2811,11 @@ main .foot .wm{color:var(--ds-color-plate-hover)}
 #check .bento .sg-fg .sg-sheet{background:var(--plate) url(/design/stage-cool.webp) 0 0/cover no-repeat!important}
 /* 5 · footer: columns one gutter from the logo, no spread; the band above the wordmark closed; the wordmark a step darker */
 @media (min-width:761px){
-  main .foot-top{grid-template-columns:auto minmax(0,1fr)!important;gap:var(--gut,40px)!important}
-  main .foot-cols{grid-template-columns:repeat(3,max-content)!important;column-gap:calc(var(--gut,40px) * 2)!important;justify-content:start}
+  .foot-top{grid-template-columns:auto minmax(0,1fr)!important;gap:var(--gut,40px)!important}
+  .foot-cols{grid-template-columns:repeat(3,max-content)!important;column-gap:calc(var(--gut,40px) * 2)!important;justify-content:start}
 }
-main .foot .legal{margin-top:40px!important}
-main .foot .wm,main .foot>.wm{margin-top:8px!important;color:var(--ds-color-rule)!important}
+.foot .legal{margin-top:40px!important}
+.foot .wm,.foot>.wm{margin-top:8px!important;color:var(--ds-color-rule)!important}
 /* 3 · § how: "Import your history" top-aligned with the window's first row (row sits 142px into the figure at two columns) */
 @media (min-width:1101px){#how .stages>li.stage:first-child:has(.sg-wf)>h3{margin-top:142px!important}}
 
