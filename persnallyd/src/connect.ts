@@ -196,7 +196,13 @@ export function connectClient(client: Client): string | null {
 }
 
 // The hook self-renders the SessionStart envelope (`context --hook`), so no jq dependency.
-const SESSION_START_COMMAND = "persnallyd context --hook --client=claude-code 2>/dev/null";
+// The installer's copy is named by path: ~/.local/bin may not be on PATH, and a
+// hook that can't find its command says nothing. Forward slashes, because
+// Claude Code runs hooks through Git Bash on Windows.
+const HOOK_BIN = existsSync(bundledNode)
+  ? [bundledNode, join(import.meta.dirname, "cli.js")].map((p) => `"${p.replaceAll("\\", "/")}"`).join(" ")
+  : "persnallyd";
+const SESSION_START_COMMAND = `${HOOK_BIN} context --hook --client=claude-code 2>/dev/null`;
 
 /**
  * True when a Persnally Claude Code plugin that ships our SessionStart hook is

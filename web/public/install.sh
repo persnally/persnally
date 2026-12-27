@@ -1,5 +1,6 @@
 #!/bin/sh
-# Installs Persnally for the current user. Needs neither Node nor npm.
+# Installs Persnally for the current user and runs `persnally setup`.
+# Needs neither Node nor npm.
 #
 #   curl -fsSL https://persnally.com/install.sh | bash
 #   curl -fsSL https://persnally.com/install.sh | bash -s 3.4.0    a specific version
@@ -98,6 +99,23 @@ main() {
     "$bin/persnally" restart || echo "Restart it yourself: persnally restart"
   fi
 
+  other="$(command -v persnally 2>/dev/null || true)"
+  if [ -n "$other" ] && [ "$other" != "$bin/persnally" ]; then
+    echo
+    echo "An older copy at $other still comes first. Remove it and move your AI apps to this one:"
+    echo "  npm uninstall -g persnally"
+    echo "  $bin/persnally connect --all && $bin/persnally restart"
+  elif [ "$upgrade" = no ]; then
+    echo
+    # stdin is this script when piped into a shell, so setup reads its answers
+    # from the terminal. An agent or CI has none and runs setup itself.
+    if [ -t 1 ] && (: < /dev/tty) 2>/dev/null; then
+      "$bin/persnally" setup < /dev/tty || echo "Setup stopped. Run it again any time: $bin/persnally setup"
+    else
+      echo "Next: $bin/persnally setup"
+    fi
+  fi
+
   case ":$PATH:" in
     *":$bin:"*) ;;
     *)
@@ -111,17 +129,6 @@ main() {
       echo "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> $rc"
       ;;
   esac
-
-  other="$(command -v persnally 2>/dev/null || true)"
-  if [ -n "$other" ] && [ "$other" != "$bin/persnally" ]; then
-    echo
-    echo "An older copy at $other still comes first. Remove it and move your AI apps to this one:"
-    echo "  npm uninstall -g persnally"
-    echo "  $bin/persnally connect --all && $bin/persnally restart"
-  elif [ "$upgrade" = no ]; then
-    echo
-    echo "Next: persnally setup"
-  fi
 }
 
 main "$@"

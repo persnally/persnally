@@ -99,6 +99,11 @@ jobs:
           mkdir -p "$HOME/.cursor"
           persnally connect cursor
           grep -q runtime "$HOME/.cursor/mcp.json"
+          # The hook must work without our commands on PATH.
+          mkdir -p "$HOME/.claude"
+          persnally connect claude-code
+          hook="$(grep -o '"command": ".*--hook.*"' "$HOME/.claude/settings.json" | sed 's/^"command": "//; s/"$//; s/\\"/"/g')"
+          PATH=/usr/bin:/bin bash -c "$hook" # exits 127 if the command is not found
           persnally stop
 
       - name: Upgrade in place restarts the daemon and keeps the data

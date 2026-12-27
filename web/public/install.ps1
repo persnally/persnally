@@ -1,4 +1,5 @@
-# Installs Persnally for the current user on Windows. Needs neither Node nor npm.
+# Installs Persnally for the current user on Windows and runs `persnally setup`.
+# Needs neither Node nor npm.
 #
 #   irm https://persnally.com/install.ps1 | iex
 #
@@ -78,7 +79,9 @@
       Write-Host '  npm uninstall -g persnally'
       Write-Host '  persnally connect --all; persnally restart'
     } elseif (-not $upgrade) {
-      Write-Host "`nNext: persnally setup"
+      # An agent or CI has no console to answer in and runs setup itself.
+      if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and -not $env:CI) { & "$bin\persnally.cmd" setup }
+      else { Write-Host "`nNext: persnally setup" }
     }
   } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
