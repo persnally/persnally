@@ -6,7 +6,7 @@
 import Database from "better-sqlite3";
 import { dirname, join } from "node:path";
 import { topicWeight, type WeightSignal } from "./decay.js";
-import { newEvent, normalizeTopic, validateEvent, type PersnallyEvent } from "./events.js";
+import { newEvent, normalizeTopic, validateEvent, type EventType, type PersnallyEvent } from "./events.js";
 import { loadConfig } from "./config.js";
 import { DATA_DIR, ensurePrivateDir, ensurePrivateFile } from "./paths.js";
 import { assemblePack, type StyleSignal } from "./stylometry.js";
@@ -103,6 +103,9 @@ export interface AskStats {
   edited: number;
   vetoed: number;
   precision: number | null; // approved / labeled; edited and vetoed both count against — conservative on purpose
+  /** The last 7 days — the number the dashboard leads with. */
+  asked7d: number;
+  answered7d: number;
 }
 
 export class EventStore {
@@ -142,6 +145,8 @@ export class EventStore {
       CREATE INDEX IF NOT EXISTS idx_events_src  ON events (source, ts);
       -- Consolidation selects by recorded_at (ingest time, not event time).
       CREATE INDEX IF NOT EXISTS idx_events_recorded ON events (recorded_at);
+      -- Not derived state, so not a view_ table: it must survive a view rebuild.
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
     `);
     // Views are derived state: on schema change, drop and re-derive rather than ALTER.
     const ver = (this.db.pragma("user_version", { simple: true }) as number) ?? 0;
@@ -426,11 +431,14 @@ export class EventStore {
     // The stats are counts over every answer, so they are counted in SQL. Only
     // the rows actually rendered are read back, and only the questions those
     // rows cite — this used to pull three whole event types into memory.
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
     const counts = this.db
       .prepare(`SELECT COUNT(*) asked,
-                       SUM(CASE WHEN json_extract(payload, '$.deferred') IN (1, 'true') THEN 1 ELSE 0 END) deferred
+                       SUM(CASE WHEN json_extract(payload, '$.deferred') IN (1, 'true') THEN 1 ELSE 0 END) deferred,
+                       SUM(CASE WHEN ts >= ? THEN 1 ELSE 0 END) asked7d,
+                       SUM(CASE WHEN ts >= ? AND json_extract(payload, '$.deferred') NOT IN (1, 'true') THEN 1 ELSE 0 END) answered7d
                 FROM events WHERE type = 'agent.answer'`)
-      .get() as { asked: number; deferred: number | null };
+      .get(weekAgo, weekAgo) as { asked: number; deferred: number | null; asked7d: number | null; answered7d: number | null };
 
     // Latest verdict per answer, resolved in one descending pass. A correlated
     // "max ts per subject" subquery reads far worse here: json_extract can't use
@@ -455,6 +463,8 @@ export class EventStore {
       answered: counts.asked - (counts.deferred ?? 0),
       deferred: counts.deferred ?? 0,
       approved: 0, edited: 0, vetoed: 0, precision: null,
+      asked7d: counts.asked7d ?? 0,
+      answered7d: counts.answered7d ?? 0,
     };
     // Count each judged answer once, under its latest verdict only.
     for (const v of verdicts.values()) {
@@ -604,12 +614,32 @@ export class EventStore {
     run(rows);
   }
 
-  saveProfile(p: StoredProfile): void {
-    this.db.prepare(
+  /**
+   * Bumped whenever cached profiles are dropped by a forget. A synthesis reads
+   * it before reading topics and passes it to its save: a forget that landed
+   * during the model call (another request, or a CLI process on its own
+   * connection) makes the save a no-op instead of restoring the forgotten prose.
+   */
+  forgetGeneration(): number {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'forget_gen'").get() as { value: number } | undefined;
+    return row?.value ?? 0;
+  }
+
+  /** Writes only if no forget ran since `generation` was read; returns whether it saved. */
+  private saveIfCurrent(generation: number | undefined, write: () => void): boolean {
+    return this.db.transaction(() => {
+      if (generation !== undefined && this.forgetGeneration() !== generation) return false;
+      write();
+      return true;
+    }).immediate();
+  }
+
+  saveProfile(p: StoredProfile, generation?: number): boolean {
+    return this.saveIfCurrent(generation, () => this.db.prepare(
       `INSERT INTO view_profile (id, headline, sections, generated_at, model)
        VALUES (1, @headline, @sections, @generated_at, @model)
        ON CONFLICT(id) DO UPDATE SET headline=@headline, sections=@sections, generated_at=@generated_at, model=@model`,
-    ).run({ ...p, sections: JSON.stringify(p.sections) });
+    ).run({ ...p, sections: JSON.stringify(p.sections) }));
   }
 
   getProfile(): StoredProfile | null {
@@ -621,12 +651,12 @@ export class EventStore {
 
   // Scoped profiles: one cached synthesis per distinct category set, so a
   // scoped client gets a narrative built only from what it may read.
-  saveScopedProfile(scopeKey: string, p: StoredProfile): void {
-    this.db.prepare(
+  saveScopedProfile(scopeKey: string, p: StoredProfile, generation?: number): boolean {
+    return this.saveIfCurrent(generation, () => this.db.prepare(
       `INSERT INTO view_scoped_profile (scope_key, headline, sections, generated_at, model)
        VALUES (@scope_key, @headline, @sections, @generated_at, @model)
        ON CONFLICT(scope_key) DO UPDATE SET headline=@headline, sections=@sections, generated_at=@generated_at, model=@model`,
-    ).run({ ...p, scope_key: scopeKey, sections: JSON.stringify(p.sections) });
+    ).run({ ...p, scope_key: scopeKey, sections: JSON.stringify(p.sections) }));
   }
 
   getScopedProfile(scopeKey: string): StoredProfile | null {
@@ -897,7 +927,6 @@ export class EventStore {
     return toDelete.length;
   }
 
-  /** Hard-deletes matching topic events plus derived events referencing them, then rebuilds. */
   /**
    * Every event behind the row that displays this topic. Falls back to payload
    * matching when the key names an absorbed phrasing rather than the canonical
@@ -933,21 +962,85 @@ export class EventStore {
     return own;
   }
 
+  /**
+   * Claims a topic delete must take with it that no `from` chain reaches: an
+   * import writes them beside the topics, linked only by conversation.
+   *
+   * - Same conversation as a deleted topic event: all of them go, including
+   *   those that read as unrelated. The model saw the whole conversation when it
+   *   wrote each claim, and a paraphrase can't be told apart by its words.
+   * - Any other claim that names the topic. This is the only handle on claims
+   *   from a memory snapshot, which belong to no conversation; one that
+   *   describes the topic in other words is not found.
+   */
+  private addTopicClaims(ids: Set<string>, topic: string): void {
+    const names = new Set([topic]);
+    const conversations = new Set<string>();
+    const conversationKey = (e: PersnallyEvent): string | null =>
+      e.provenance.kind === "import" && e.provenance.conversation_uuid
+        ? JSON.stringify([e.source, e.provenance.conversation_uuid]) : null;
+    // Not getEvents(): it caps the ids it looks up, and a long-running topic has more.
+    const ofType = (type: EventType): PersnallyEvent[] =>
+      this.db.prepare("SELECT * FROM events WHERE type = ?").all(type).map(rowToEvent);
+    for (const e of ofType("signal.topic")) {
+      if (!ids.has(e.id)) continue;
+      names.add(String(e.payload.topic));
+      const key = conversationKey(e);
+      if (key) conversations.add(key);
+    }
+    // Under three characters ("go", "ai") a name matches too much ordinary prose.
+    const phrases = [...names].map(asWords).filter((n) => n.trim().length >= 3);
+    for (const c of ofType("signal.assertion")) {
+      const key = conversationKey(c);
+      const text = asWords(`${String(c.payload.claim)} ${String(c.payload.evidence)}`);
+      if ((key && conversations.has(key)) || phrases.some((p) => text.includes(p))) ids.add(c.id);
+    }
+  }
+
+  /** Hard-deletes a topic's events, the claims written about it and everything derived from either, then rebuilds. */
   forgetTopic(topic: string): number {
     const key = normalizeTopic(topic);
     // Rows are merged, so what the user sees as one interest can span several
     // phrasings. Delete the whole row they were looking at — a partial delete
     // would leave the topic on screen after reporting it forgotten.
-    const ids = this.topicEventIds(key);
-    this.addDerivedDescendants(ids);
-    const del = this.db.prepare("DELETE FROM events WHERE id = ?");
-    const run = this.db.transaction((toDelete: string[]) => {
-      for (const id of toDelete) del.run(id);
+    const deleted = this.deleteWithDescendants(() => {
+      const ids = this.topicEventIds(key);
+      this.addTopicClaims(ids, topic);
+      return ids;
     });
-    run([...ids]);
     this.rebuild();
     this.reclaim();
-    return ids.size;
+    return deleted;
+  }
+
+  /**
+   * Selects, walks and deletes in one write transaction, so a concurrent
+   * forget can't make it count rows it didn't delete, and a failure leaves
+   * events and profiles as they were. Returns rows actually deleted.
+   */
+  private deleteWithDescendants(select: () => Set<string>): number {
+    return this.db.transaction(() => {
+      const ids = select();
+      this.addDerivedDescendants(ids);
+      const del = this.db.prepare("DELETE FROM events WHERE id = ?");
+      let deleted = 0;
+      for (const id of ids) deleted += del.run(id).changes;
+      if (deleted) this.dropProfiles();
+      return deleted;
+    }).immediate();
+  }
+
+  /**
+   * Synthesized profiles are prose written from the topics, so they can quote
+   * what was just forgotten, and their evidence links cannot prove they don't.
+   * Every cached profile goes; context reads fall back to topics until the
+   * next `persnally profile`.
+   */
+  private dropProfiles(): void {
+    this.db.exec("DELETE FROM view_profile; DELETE FROM view_scoped_profile;");
+    this.db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('forget_gen', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1",
+    ).run();
   }
 
   /**
@@ -1015,14 +1108,15 @@ export class EventStore {
     ).all(source) as { batch: string; version: number | null; events: number; at: string }[]);
   }
 
-  /** Removes every event from one import batch — a bad import is fully reversible. */
+  /** Removes every event from one import batch, and everything derived from them — a bad import is fully reversible. */
   forgetBatch(batch: string): number {
-    const result = this.db
-      .prepare("DELETE FROM events WHERE json_extract(provenance, '$.batch') = ?")
-      .run(batch);
+    const deleted = this.deleteWithDescendants(() => new Set(
+      (this.db.prepare("SELECT id FROM events WHERE json_extract(provenance, '$.batch') = ?").all(batch) as { id: string }[])
+        .map((r) => r.id),
+    ));
     this.rebuild();
     this.reclaim();
-    return result.changes;
+    return deleted;
   }
 
   forgetAll(): void {
@@ -1030,10 +1124,10 @@ export class EventStore {
     // and claim text verbatim, so leaving it would keep "deleted" content
     // readable in the database file (the residue guarantee in deletion.test.ts
     // catches exactly this).
-    this.db.exec(
-      "DELETE FROM events; DELETE FROM view_topics; DELETE FROM view_profile;"
-      + " DELETE FROM view_scoped_profile; DELETE FROM view_search;",
-    );
+    this.db.transaction(() => {
+      this.db.exec("DELETE FROM events; DELETE FROM view_topics; DELETE FROM view_search;");
+      this.dropProfiles();
+    }).immediate();
     this.reclaim();
     // Only on the full wipe: rebuilds the file so even pages freed before
     // secure_delete was enabled (an install that upgraded into it) are gone.
@@ -1053,6 +1147,11 @@ export class EventStore {
   close(): void {
     this.db.close();
   }
+}
+
+/** Lowercased words, space-delimited at both ends, so `includes` matches whole words only. */
+function asWords(text: string): string {
+  return ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 }
 
 function rowToEvent(row: unknown): PersnallyEvent {

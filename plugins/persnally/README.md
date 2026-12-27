@@ -24,7 +24,7 @@ score or a deferral.
 /plugin install persnally@persnally
 ```
 
-The plugin expects the `persnally` CLI on your PATH (`npm i -g persnally`). If it isn't
+The plugin expects the `persnally` CLI on your PATH (`curl -fsSL https://persnally.com/install.sh | bash`). If it isn't
 installed yet, run `/persnally:setup` once; the hook stays silent until then rather than failing
 your session. The skill never runs on its own: it installs software and reads your local
 history, so it waits to be invoked.

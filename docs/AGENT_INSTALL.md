@@ -8,25 +8,31 @@ machine, and serves it to AI clients over MCP. Extraction runs fully offline wit
 Ollama, or through the user's own key; nothing leaves the machine except text sent
 to the model they configured, during import.
 
-## 0. Preconditions
-
-```bash
-node --version      # must be >= 22
-```
-
-If Node is older than 22, stop and tell the user — do not attempt an upgrade
-yourself; how Node is installed is their decision.
-
 ## 1. Install
 
+macOS and Linux:
+
 ```bash
-npm install -g persnally
+curl -fsSL https://persnally.com/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
 persnally --version
 ```
 
-If `npm install -g` fails with `EACCES`, do **not** re-run it with `sudo`.
-Report the error and suggest a Node version manager instead — a root-owned
-global install causes exactly the permission problems this product diagnoses.
+Windows, in PowerShell:
+
+```powershell
+irm https://persnally.com/install.ps1 | iex
+persnally --version
+```
+
+It carries its own runtime, so Node and npm are not needed. It installs into the
+user's home directory; do **not** run it with `sudo`. If your shell does not keep
+its environment between commands, repeat the `export` line each time.
+
+If the installer says `~/.local/bin` is not on the PATH, pass on the line it
+prints: the user needs it to run `persnally` in their own terminal. If it reports
+an older copy from npm, tell the user the commands it prints; do not uninstall
+anything without asking.
 
 ## 2. Choose an extraction engine
 

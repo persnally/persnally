@@ -8,7 +8,9 @@
 > No Persnally cloud; extraction runs fully offline with Ollama or through the
 > user's own key; every claim traceable to the events behind it; everything deletable.
 
-Install: `npm install -g persnally && persnally setup --yes` (Node >= 22).
+Install: `curl -fsSL https://persnally.com/install.sh | bash`, then `~/.local/bin/persnally setup --yes`.
+Windows (PowerShell): `irm https://persnally.com/install.ps1 | iex`, then `persnally setup --yes`.
+Needs neither Node nor npm.
 Verify: `persnally doctor` — exit 1 means something is broken, and each finding
 prints the command that fixes it.
 

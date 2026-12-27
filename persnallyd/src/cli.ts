@@ -36,7 +36,7 @@ import { gitEvents, scanRepos } from "./importers/git.js";
 import { EXTRACTOR_VERSION, freshConversations, memorySnapshotHash, type ParsedExport } from "./importers/extract.js";
 import {
   autostartInstalled, installAutostart, LOG_FILE, reloadAutostart, removeAutostart,
-  removePidFile, runningPid, startDetached, stopDaemon, writePidFile,
+  removePidFile, runningPid, runningPort, startDetached, stopDaemon, writePidFile,
 } from "./lifecycle.js";
 import { newEvent } from "./events.js";
 import { refreshVoice } from "./voice.js";
@@ -804,7 +804,7 @@ async function main(): Promise<void> {
       return;
     }
     case "restart": {
-      const port = parsePort(args);
+      const port = args.includes("--port") ? parsePort(args) : runningPort() ?? DEFAULT_PORT;
       if (autostartInstalled()) {
         // The supervisor (launchd/systemd) owns the lifecycle — a plain stop just gets
         // respawned. Reload the job so it comes back on the current install (also heals
@@ -844,12 +844,15 @@ async function main(): Promise<void> {
       const existing = runningPid();
       if (existing) return die(`daemon already running (pid ${existing}) — stop it first`);
       const port = parsePort(args);
+      // The daemon log is the only record of what it did, and it had no clock.
+      const log = console.error.bind(console);
+      console.error = (...a: unknown[]) => log(new Date().toISOString(), ...a);
       const store = new EventStore();
       const server = startDaemon(store, port);
       server.on("error", (e: NodeJS.ErrnoException) => {
         die(e.code === "EADDRINUSE" ? `port ${port} is already in use` : e.message);
       });
-      writePidFile();
+      writePidFile(port);
       const shutdown = () => {
         server.close();
         store.close();

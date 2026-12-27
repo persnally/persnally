@@ -3,5 +3,4 @@
 
 export const SITE = "https://persnally.com";
 export const GITHUB = "https://github.com/persnally/persnally";
-export const NPM = "https://www.npmjs.com/package/persnally";
 export const PRODUCT_HUNT = "https://www.producthunt.com/products/persnally";

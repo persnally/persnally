@@ -1,6 +1,6 @@
 {
   "name": "persnally",
-  "version": "3.3.0",
+  "version": "3.4.1",
   "license": "FSL-1.1-MIT",
   "description": "A model of you, built from your own AI history, on your machine. Every AI you use reads it. So every AI finally knows you.",
   "type": "module",
@@ -41,24 +41,24 @@
     }
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.122.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "better-sqlite3": "^13.0.3",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "better-sqlite3": "^13.2.0",
     "zod": "^4.5.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "^1.66.1",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^26.4.0",
-    "eslint": "^10.9.1",
-    "eslint-plugin-security": "^4.0.1",
-    "node-gyp": "^13.0.2",
-    "preact": "^10.29.8",
-    "simple-icons": "^16.29.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-security": "^4.2.1",
+    "node-gyp": "^13.2.0",
+    "preact": "^11.3.0",
+    "simple-icons": "^16.42.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.68.0",
-    "vite": "^8.2.1",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
     "vite-plugin-singlefile": "^2.3.3"
   },
   "keywords": [

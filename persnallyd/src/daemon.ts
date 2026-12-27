@@ -20,7 +20,7 @@ import { importNewCursorHistory } from "./importers/cursor.js";
 import { importNewCodexSessions } from "./importers/codex.js";
 import type { IncrementalImportResult } from "./importers/incremental.js";
 import { chooseExtractor, resolvedModels, ollamaTags, pullOllamaModel, RECOMMENDED_LOCAL_MODEL, type LlmExtract } from "./llm.js";
-import { refreshScopedProfiles, scopeKey, synthesizeProfile } from "./profile.js";
+import { ProfileSuperseded, refreshScopedProfiles, scopeKey, synthesizeProfile } from "./profile.js";
 import { searchContext } from "./search.js";
 import { importAllSources } from "./setup.js";
 import { refreshConventions, refreshVoice } from "./voice.js";
@@ -152,13 +152,10 @@ export function startDaemon(store: EventStore, port = DEFAULT_PORT): http.Server
       if (req.method === "GET" && url.pathname === "/health") {
         return json(res, 200, { ok: true, version: VERSION });
       }
-      if (req.method === "GET" && url.pathname === "/") {
+      // /next was the SPA's address while the classic page still held /; a
+      // key sent there still lands on / like any other.
+      if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/next")) {
         return serveDashboard(req, res, url);
-      }
-      // The workspace dashboard (Preact, single-file build) — parallel to the
-      // classic page while it grows to parity; same session gate, same headers.
-      if (req.method === "GET" && url.pathname === "/next") {
-        return serveDashboard(req, res, url, nextDashboardHtml, "/next");
       }
 
       const auth = authenticate(req, url.searchParams.get("client"));
@@ -310,9 +307,15 @@ export function startDaemon(store: EventStore, port = DEFAULT_PORT): http.Server
       }
       if (req.method === "POST" && url.pathname === "/synthesize") {
         const engine = await chooseExtractor("profile");
-        const profile = await synthesizeProfile(store, engine.extract, engine.model)
-          .then((p) => { recordEngineSuccess(); return p; })
-          .catch((e: unknown) => { recordEngineFailure(e); throw e; });
+        let profile;
+        try {
+          profile = await synthesizeProfile(store, engine.extract, engine.model);
+          recordEngineSuccess();
+        } catch (e) {
+          if (e instanceof ProfileSuperseded) return json(res, 409, { error: e.message });
+          recordEngineFailure(e);
+          throw e;
+        }
         safeRefreshVoice(store, "dashboard"); // keep "how you write" current with the portrait
         // Scoped caches ride along; per-scope failures are logged, never fatal.
         await refreshScopedProfiles(store, engine.extract, engine.model);
@@ -417,6 +420,7 @@ export function startDaemon(store: EventStore, port = DEFAULT_PORT): http.Server
           recordEngineFailure(e);
           throw e;
         }
+        console.error(`ask: ${asker} → ${result.deferred ? `sent back (${result.reason})` : "answered"} · confidence ${result.confidence.toFixed(2)} · ${result.evidence_event_ids.length} evidence`);
         return json(res, 200, result);
       }
       if (req.method === "GET" && url.pathname === "/questions") {
@@ -717,12 +721,6 @@ function dashboardHtml(): string {
   return cachedHtml;
 }
 
-let cachedNextHtml: string | undefined;
-function nextDashboardHtml(): string {
-  cachedNextHtml ??= readFileSync(new URL("./dashboard-next.html", import.meta.url), "utf-8");
-  return cachedNextHtml;
-}
-
 // The page itself never carries the credential — the key arrives once as ?k=,
 // is exchanged for an HttpOnly cookie, and the redirect drops it from the
 // address bar so it can't leak through history or a Referer on an outbound link.
@@ -737,14 +735,12 @@ function serveDashboard(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   url: URL,
-  page: () => string = dashboardHtml,
-  selfPath = "/",
 ): void {
   const key = url.searchParams.get("k");
   if (key && verifyDashboardKey(key)) {
     res.writeHead(302, {
       ...DASHBOARD_HEADERS,
-      "Location": selfPath,
+      "Location": "/",
       "Set-Cookie": `${SESSION_COOKIE}=${createSession()}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; HttpOnly; SameSite=Strict`,
     });
     res.end();
@@ -760,7 +756,7 @@ function serveDashboard(
       headers["Set-Cookie"] = `${SESSION_COOKIE}=${createSession()}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; HttpOnly; SameSite=Strict`;
     }
     res.writeHead(200, headers);
-    res.end(page());
+    res.end(dashboardHtml());
     return;
   }
   res.writeHead(401, DASHBOARD_HEADERS);

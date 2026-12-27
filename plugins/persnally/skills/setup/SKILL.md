@@ -7,7 +7,9 @@ Persnally builds a model of the user from their own AI history, on their machine
 AI they use reads it. This skill gets it running here, non-interactively, and verifies it.
 
 1. Check whether it is installed: run `command -v persnally && persnally --version`.
-2. If it is not installed, run `npm i -g persnally`.
+2. If it is not installed, run `curl -fsSL https://persnally.com/install.sh | bash`, then
+   `export PATH="$HOME/.local/bin:$PATH"` in the same command as each `persnally` call below.
+   On Windows, run `irm https://persnally.com/install.ps1 | iex` in PowerShell instead.
 3. Run `persnally setup --yes`. This finds Claude/ChatGPT exports in `~/Downloads`, reads the
    local Claude Code, Cursor and Codex sessions and git repos, synthesizes the model, and
    connects the installed AI clients — including this one's MCP server, with its own identity

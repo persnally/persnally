@@ -147,3 +147,6 @@ playwright-report/
 /docs/VISION.md
 /docs/KNOWLEDGE_BASE.md
 /launch/
+
+# Packaged downloads (scripts/package-native.mjs)
+persnallyd/native/

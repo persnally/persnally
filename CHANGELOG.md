@@ -2,6 +2,42 @@
 
 All notable changes to Persnally will be documented in this file.
 
+## [3.4.1] - 2026-12-27
+
+### Fixed
+
+- **`persnally restart` and `start` wait up to 15 seconds for the daemon**, not 3. A slow first start after an upgrade made `persnally doctor` report a healthy install as broken.
+- The installer says how big the download is and shows its progress.
+
+## [3.4.0] - 2026-12-27
+
+Forgetting something now reaches what the AI wrote about it, not only what you said. Imports record what you decided as well as what you discussed. And the dashboard opens on the questions Persnally answered for you.
+
+### Added
+
+- **An installer that needs neither Node nor npm.** `curl -fsSL https://persnally.com/install.sh | bash` on macOS and Linux, `irm https://persnally.com/install.ps1 | iex` on Windows. It carries its own runtime, installs into your home directory, starts `persnally setup`, and upgrades when you run it again. New versions are published this way and no longer to npm. If you installed with npm, run `npm uninstall -g persnally` first, then the installer, then `persnally connect --all` and `persnally restart`, so your AI apps start the new copy.
+- **The dashboard opens on Answers.** Every question an agent asked, with its confidence, the evidence behind it and your verdict, led by how many were answered this week. The portrait moves to its own tab. This is the workspace dashboard that shipped on `/next`; it now lives at `/`, `/next` still works, and the classic page is gone.
+- **Imports extract what you decided.** Each conversation now yields up to three claims (a choice, a rejected option, a lasting preference) along with its topics, in the same model call. Before this, claims came only from the app's own memory summary, which left little evidence for answering questions outside code. Conversations you already imported keep what they have; `persnally import <source> <path> --reextract` reads them again, which can also bring back a topic you forgot, because it is still in the source file.
+
+### Changed
+
+- **Forgetting a topic removes more than it used to.** Every claim from the conversations the topic came up in goes with it, including claims about something else. The model saw the whole conversation when it wrote each one, and a reworded claim can't be picked out by its words, so the delete errs towards removing.
+
+### Fixed
+
+- **A forgotten topic could stay in your profile.** The written profile was cached and kept quoting a deleted topic to every AI until the next synthesis. Forgetting a topic or undoing an import now drops every cached profile, and a forget that lands while a profile is being written discards that profile. Assistants get the topic list until you run `persnally profile` or the nightly pass rewrites it.
+- **Claims could outlive the topic or import they came from.** Undoing an import left the patterns the nightly pass had drawn from it. Forgetting a topic left claims from the app's memory summary, which then fed the next profile. Both now go. One limit: a memory-summary claim belongs to no conversation, so it goes only if it names the topic.
+- **If you forgot a topic on an earlier version,** run `persnally forget <topic>` again to clear claims that name it, then `persnally profile` to rewrite the portrait.
+- **`persnally_ask` sent back answers it had good evidence for.** Any tool named in passing ("grep the logs") was treated as a tool choice and lost its citations, and a claim read from prose could never reach the confidence threshold. An engine outage is now reported as an outage, not as low confidence.
+- **The newer claude.ai export layout is read in full.** Its `memories/` folder was silently skipped.
+- **Dashboard:** a failed or late refresh no longer clears the rows on screen or undoes a verdict you just gave, and long search results wrap properly.
+- **`persnally restart` keeps the port** the daemon was started on, instead of going back to the default.
+- The daemon log has timestamps, and one line per question asked.
+
+### Security
+
+- Transitive dependency advisories picked up, including `hono`, `body-parser`, `qs`, `cross-spawn` and `fast-uri`.
+
 ## [3.3.0] - 2026-09-22
 
 The portrait Persnally builds is accurate enough to be too intimate to post, so there is now a cut of it you can: `persnally export --md --public`. And Persnally can now measure whether an install turns into use — through a funnel ping that is off until you say yes and shows you the literal payload first.

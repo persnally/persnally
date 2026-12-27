@@ -90,7 +90,7 @@ export function checkBins(f: Facts): Check {
     return {
       id: "bins", level: "fail", title: `Not on PATH: ${missing.map((b) => b.name).join(", ")}`,
       detail: "MCP clients launch these by name; a client cannot start a binary it cannot resolve.",
-      fix: "npm install -g persnally",
+      fix: f.platform === "win32" ? "irm https://persnally.com/install.ps1 | iex" : "curl -fsSL https://persnally.com/install.sh | bash",
     };
   }
   // Windows has no executable bit; the check would always pass and mean nothing.
