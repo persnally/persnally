@@ -23,13 +23,6 @@ function unitPath(): string {
   return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "systemd", "user", UNIT_NAME);
 }
 
-/**
- * Up to 15 seconds, 100ms apart. A new build's first start is slow, and launchd
- * holds a quickly restarted job back for 10; giving up at 3 made `doctor`
- * report a healthy install as broken.
- */
-const HEALTH_TRIES = 150;
-
 function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
@@ -75,13 +68,8 @@ export async function startDetached(cliPath: string, port: number): Promise<numb
   closeSync(log); // the child dup'd it at spawn; don't leak the parent's copy
   child.unref();
 
-  for (let i = 0; i < HEALTH_TRIES && child.exitCode === null; i++) {
-    await sleep(100);
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) });
-      if (r.ok) return child.pid!;
-    } catch { /* not up yet */ }
-  }
+  // A child killed by a signal has no exit code.
+  if (await waitForHealth(port, () => child.exitCode !== null || child.signalCode !== null)) return child.pid!;
   throw new Error(`daemon did not become healthy — check ${LOG_FILE}`);
 }
 
@@ -202,12 +190,24 @@ export function removeAutostart(): boolean {
 export async function reloadAutostart(cliPath: string, port: number): Promise<{ version: string } | null> {
   removeAutostart();
   installAutostart(cliPath, port);
-  for (let i = 0; i < HEALTH_TRIES; i++) {
+  return waitForHealth(port);
+}
+
+/**
+ * The daemon's /health once it answers, or null after 15 seconds or as soon as
+ * `gone` says it never will. A new build's first start is slow, and launchd
+ * holds a quickly restarted job back for 10 seconds; giving up at 3 made
+ * `doctor` report a healthy install as broken. By the clock, not by attempts:
+ * a port held by a silent program costs a full second each try.
+ */
+async function waitForHealth(port: number, gone: () => boolean = () => false): Promise<{ version: string } | null> {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline && !gone()) {
     await sleep(100);
     try {
       const r = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) });
       if (r.ok) return (await r.json()) as { version: string };
-    } catch { /* launchd hasn't brought it up yet */ }
+    } catch { /* not up yet */ }
   }
   return null;
 }
