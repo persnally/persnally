@@ -46,6 +46,15 @@ export default function Effects() {
       });
     }
 
+    // PowerShell has its own installer; the bash line does not run there.
+    if (/Windows/.test(navigator.userAgent)) {
+      const sh = "curl -fsSL https://persnally.com/install.sh | bash";
+      const ps = "irm https://persnally.com/install.ps1 | iex";
+      ["cmd-top", "cmd", "cmd-price"].forEach((id) => { const e = document.getElementById(id); if (e) e.textContent = ps; });
+      const ask = document.getElementById("prompt");
+      if (ask) ask.textContent = (ask.textContent ?? "").replace(sh, `${ps} in PowerShell`).replace("~/.local/bin/persnally", "persnally");
+    }
+
     // Copy buttons: the button turns to its Copied state; the status line speaks it.
     const toast = document.getElementById("toast");
     const onCopy = async (ev: Event) => {
