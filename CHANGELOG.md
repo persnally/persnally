@@ -2,12 +2,32 @@
 
 All notable changes to Persnally will be documented in this file.
 
-## [Unreleased]
+## [3.4.0] - 2026-12-27
+
+Forgetting something now reaches what the AI wrote about it, not only what you said. Imports record what you decided as well as what you discussed. And the dashboard opens on the questions Persnally answered for you.
+
+### Added
+
+- **The dashboard opens on Answers.** Every question an agent asked, with its confidence, the evidence behind it and your verdict, led by how many were answered this week. The portrait moves to its own tab. This is the workspace dashboard that shipped on `/next`; it now lives at `/`, `/next` still works, and the classic page is gone.
+- **Imports extract what you decided.** Each conversation now yields up to three claims (a choice, a rejected option, a lasting preference) along with its topics, in the same model call. Before this, claims came only from the app's own memory summary, which left little evidence for answering questions outside code. Conversations you already imported keep what they have; `persnally import <source> <path> --reextract` reads them again, which can also bring back a topic you forgot, because it is still in the source file.
+
+### Changed
+
+- **Forgetting a topic removes more than it used to.** Every claim from the conversations the topic came up in goes with it, including claims about something else. The model saw the whole conversation when it wrote each one, and a reworded claim can't be picked out by its words, so the delete errs towards removing.
 
 ### Fixed
 
-- **Forgetting a topic now takes the claims an import wrote about it.** They were stored beside the topic with no link to it, so they survived the delete and fed the next profile. Every claim from the conversations the topic came up in goes, along with any other claim that names it. That includes claims from those conversations about something else: they can't be told apart reliably, so the delete errs towards removing. A claim from a memory snapshot that describes the topic in other words is still not found.
-- **Forgetting a topic or undoing an import drops the written profile**, which could keep quoting what was deleted, and undoing an import also removes the claims derived from it (#329).
+- **A forgotten topic could stay in your profile.** The written profile was cached and kept quoting a deleted topic to every AI until the next synthesis. Forgetting a topic or undoing an import now drops every cached profile, and a forget that lands while a profile is being written discards that profile. Assistants get the topic list until you run `persnally profile` or the nightly pass rewrites it.
+- **Claims could outlive the topic or import they came from.** Undoing an import left the patterns the nightly pass had drawn from it. Forgetting a topic left claims from the app's memory summary, which then fed the next profile. Both now go. One limit: a memory-summary claim belongs to no conversation, so it goes only if it names the topic.
+- **If you forgot a topic on an earlier version,** run `persnally forget <topic>` again to clear claims that name it, then `persnally profile` to rewrite the portrait.
+- **`persnally_ask` sent back answers it had good evidence for.** Any tool named in passing ("grep the logs") was treated as a tool choice and lost its citations, and a claim read from prose could never reach the confidence threshold. An engine outage is now reported as an outage, not as low confidence.
+- **The newer claude.ai export layout is read in full.** Its `memories/` folder was silently skipped.
+- **Dashboard:** a failed or late refresh no longer clears the rows on screen or undoes a verdict you just gave, and long search results wrap properly.
+- The daemon log has timestamps, and one line per question asked.
+
+### Security
+
+- Transitive dependency advisories picked up, including `hono`, `body-parser`, `qs`, `cross-spawn` and `fast-uri`.
 
 ## [3.3.0] - 2026-09-22
 
