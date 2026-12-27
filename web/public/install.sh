@@ -13,8 +13,12 @@ set -eu
 
 fail() { echo "persnally: $*" >&2; exit 1; }
 
-fetch() { # url, file
-  if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 2 -o "$2" "$1"
+fetch() { # url, file, [progress]
+  if command -v curl >/dev/null 2>&1; then
+    # A bar for a person; silence for an agent's or CI's log.
+    if [ -n "${3:-}" ] && [ -t 2 ]; then curl -fL --progress-bar --retry 2 -o "$2" "$1"
+    else curl -fsSL --retry 2 -o "$2" "$1"
+    fi
   elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
   else fail "curl or wget is needed to download"
   fi
@@ -68,9 +72,9 @@ main() {
   trap 'rm -rf "$tmp"' EXIT
   trap 'exit 1' INT TERM
 
-  echo "Downloading Persnally ($version, $os-$arch)…"
+  echo "Downloading Persnally ($version, $os-$arch), about 50 MB…"
   fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "no download found at $base"
-  fetch "$base/$file" "$tmp/$file" || fail "could not download $file"
+  fetch "$base/$file" "$tmp/$file" progress || fail "could not download $file"
   want="$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")"
   [ -n "$want" ] || fail "$file is not listed in SHA256SUMS"
   [ "$(sha256 "$tmp/$file")" = "$want" ] || fail "$file does not match its checksum — nothing was installed"

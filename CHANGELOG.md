@@ -2,6 +2,13 @@
 
 All notable changes to Persnally will be documented in this file.
 
+## [3.4.1] - 2026-12-27
+
+### Fixed
+
+- **`persnally restart` and `start` wait up to 15 seconds for the daemon**, not 3. A slow first start after an upgrade made `persnally doctor` report a healthy install as broken.
+- The installer says how big the download is and shows its progress.
+
 ## [3.4.0] - 2026-12-27
 
 Forgetting something now reaches what the AI wrote about it, not only what you said. Imports record what you decided as well as what you discussed. And the dashboard opens on the questions Persnally answered for you.

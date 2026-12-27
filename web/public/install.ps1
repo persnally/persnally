@@ -27,9 +27,11 @@
   $tmp = Join-Path $programs "persnally-$([guid]::NewGuid().ToString('N'))"
   New-Item -ItemType Directory -Force $tmp | Out-Null
   try {
-    Write-Host "Downloading Persnally ($arch)..."
+    Write-Host "Downloading Persnally ($arch), about 50 MB..."
     foreach ($name in 'SHA256SUMS', $file) {
-      curl.exe -fsSL --retry 2 -o "$tmp\$name" "$base/$name"
+      # A bar for a person; silence for an agent's or CI's log.
+      $quiet = if ($name -eq $file -and -not [Console]::IsErrorRedirected -and -not $env:CI) { '--progress-bar' } else { '-sS' }
+      curl.exe -fL $quiet --retry 2 -o "$tmp\$name" "$base/$name"
       if ($LASTEXITCODE) { throw "Could not download $name from $base" }
     }
     $line = Get-Content "$tmp\SHA256SUMS" | Where-Object { ($_ -split '\s+')[1] -eq $file }
