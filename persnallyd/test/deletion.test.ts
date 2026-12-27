@@ -171,3 +171,63 @@ describe("deletion follows the whole derivation chain", () => {
     store.close();
   });
 });
+
+describe("derived state goes with what it was derived from", () => {
+  const profile = (body: string) => ({
+    headline: "Builds things", generated_at: new Date().toISOString(), model: "test",
+    sections: [{ title: "Focus", body, evidence_event_ids: [] }],
+  });
+
+  test("forgetBatch deletes assertions derived from the batch, and their search entries", () => {
+    const { store, path } = freshStore();
+    const base = topic("kubernetes");
+    store.append([base]);
+    const claim = "orchestrates quokkazoomancy clusters";
+    const derived = newEvent("signal.assertion", "system",
+      { claim, kind: "behavior", confidence: 0.8, evidence: "topics" },
+      { kind: "derived", from: [base.id] });
+    store.append([derived]);
+    store.rebuild();
+
+    assert.equal(store.forgetBatch("batch-1"), 2, "the batch's event and its derived assertion");
+    assert.equal(store.getEvents([derived.id]).length, 0);
+    assert.equal(onDiskBytes(path).includes("quokkazoomancy"), false, "no copy left in events or the search index");
+    store.close();
+  });
+
+  test("forgetTopic drops every synthesized profile, which may quote it", () => {
+    const { store, path } = freshStore();
+    store.append([topic("kubernetes")]);
+    store.rebuild();
+    store.saveProfile(profile("Lives in quokkazoomancy and kubernetes."));
+    store.saveScopedProfile("health", profile("Scoped quokkazoomancy narrative."));
+
+    store.forgetTopic("kubernetes");
+
+    assert.equal(store.getProfile(), null);
+    assert.equal(store.getScopedProfile("health"), null);
+    assert.equal(onDiskBytes(path).includes("quokkazoomancy"), false);
+    store.close();
+  });
+
+  test("forgetBatch drops the profiles too", () => {
+    const { store } = freshStore();
+    store.append([topic("kubernetes")]);
+    store.rebuild();
+    store.saveProfile(profile("Runs kubernetes."));
+    store.forgetBatch("batch-1");
+    assert.equal(store.getProfile(), null);
+    store.close();
+  });
+
+  test("a forget that deletes nothing keeps the profile", () => {
+    const { store } = freshStore();
+    store.append([topic("kubernetes")]);
+    store.rebuild();
+    store.saveProfile(profile("Runs kubernetes."));
+    assert.equal(store.forgetTopic("never-seen"), 0);
+    assert.equal(store.forgetBatch("no-such-batch"), 0);
+    assert.ok(store.getProfile());
+    store.close();
+  });
+});

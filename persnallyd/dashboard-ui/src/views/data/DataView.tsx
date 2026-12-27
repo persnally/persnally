@@ -56,7 +56,7 @@ export function DataView({ client, boot }: { client: PersnallyClient; boot: Boot
     setFlash(!r.ok
       ? { ok: false, text: r.error }
       : r.data.deleted > 0
-        ? { ok: true, text: `Forgot "${t.topic}" — ${r.data.deleted} event${r.data.deleted === 1 ? "" : "s"} erased.` }
+        ? { ok: true, text: `Forgot "${t.topic}" — ${r.data.deleted} event${r.data.deleted === 1 ? "" : "s"} erased. The portrait was cleared too, since it may have mentioned it: rebuild it from Control.` }
         : { ok: false, text: `Nothing to forget — "${t.topic}" was already gone.` });
     if (r.ok) await load();
   }

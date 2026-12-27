@@ -953,9 +953,20 @@ export class EventStore {
       for (const id of toDelete) del.run(id);
     });
     run([...ids]);
+    if (ids.size) this.dropProfiles();
     this.rebuild();
     this.reclaim();
     return ids.size;
+  }
+
+  /**
+   * Synthesized profiles are prose written from the topics, so they can quote
+   * what was just forgotten, and their evidence links cannot prove they don't.
+   * Every cached profile goes; context reads fall back to topics until the
+   * next `persnally profile`.
+   */
+  private dropProfiles(): void {
+    this.db.exec("DELETE FROM view_profile; DELETE FROM view_scoped_profile;");
   }
 
   /**
@@ -1023,14 +1034,19 @@ export class EventStore {
     ).all(source) as { batch: string; version: number | null; events: number; at: string }[]);
   }
 
-  /** Removes every event from one import batch — a bad import is fully reversible. */
+  /** Removes every event from one import batch, and everything derived from them — a bad import is fully reversible. */
   forgetBatch(batch: string): number {
-    const result = this.db
-      .prepare("DELETE FROM events WHERE json_extract(provenance, '$.batch') = ?")
-      .run(batch);
+    const ids = new Set(
+      (this.db.prepare("SELECT id FROM events WHERE json_extract(provenance, '$.batch') = ?").all(batch) as { id: string }[])
+        .map((r) => r.id),
+    );
+    this.addDerivedDescendants(ids);
+    const del = this.db.prepare("DELETE FROM events WHERE id = ?");
+    this.db.transaction((toDelete: string[]) => { for (const id of toDelete) del.run(id); })([...ids]);
+    if (ids.size) this.dropProfiles();
     this.rebuild();
     this.reclaim();
-    return result.changes;
+    return ids.size;
   }
 
   forgetAll(): void {
