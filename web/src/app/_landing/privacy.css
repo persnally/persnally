@@ -1,0 +1,30 @@
+/* privacy page only, scoped under .privacy */
+.privacy .top{display:flex;align-items:center;justify-content:space-between;height:var(--ds-spacing-nav);font-size:15px;font-weight:500}
+.privacy .top ul{display:flex;gap:28px;list-style:none;font-weight:400}
+.privacy .top ul a{display:inline-flex;align-items:center;min-height:44px}
+.privacy .top ul a:hover{text-decoration:underline;text-underline-offset:3px}
+.privacy [aria-current="page"]{color:var(--blue)}
+.privacy .doc{padding:96px 0 160px}
+.privacy .doc h1{font-size:var(--ds-type-headline-fluid);line-height:1;letter-spacing:-.04em;margin:0;max-width:12em}
+.privacy .doc .lede{margin-top:32px;font-size:21px;line-height:1.45;max-width:34em;text-wrap:pretty}
+.privacy .meta{margin-top:24px;font-family:var(--mono);font-size:13px;color:var(--ink-2)}
+.privacy .cols{display:grid;grid-template-columns:240px minmax(0,1fr);justify-content:start;gap:64px 96px;margin-top:120px;border-top:1px solid var(--rule);padding-top:40px}
+.privacy .toc{position:sticky;top:32px;align-self:start;list-style:none;font-size:15px;counter-reset:t}
+.privacy .toc li{counter-increment:t}
+.privacy .toc a{display:inline-flex;gap:12px;min-height:36px;align-items:center;color:var(--ink-2)}
+.privacy .toc a::before{content:counter(t,decimal-leading-zero);font-family:var(--mono);font-size:13px}
+.privacy .toc a:hover{color:var(--ink)}
+.privacy .text{font-size:clamp(20px,1.5vw,26px);max-width:37em}
+.privacy .text section+section{margin-top:72px}
+.privacy .text h2{font-size:var(--ds-type-title-fluid);line-height:1.1;letter-spacing:-.025em;max-width:none;scroll-margin-top:32px}
+.privacy .text p,.privacy .text li{font-size:1em;line-height:1.6;text-wrap:pretty}
+@media (min-width:761px){.privacy .text h2{font-size:calc(var(--ds-type-title-fluid) * 1.2)}}
+.privacy .text h2+p{margin-top:20px}
+.privacy .text p+p,.privacy .text p+pre,.privacy .text pre+p{margin-top:16px}
+.privacy .text code{font-family:var(--mono);font-size:.86em;overflow-wrap:anywhere}
+.privacy .text pre{background:var(--plate);padding:20px 22px;white-space:pre-wrap;overflow-wrap:anywhere}
+.privacy .text pre code{font-size:.8em;line-height:1.6}
+.privacy .text a{color:var(--blue);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.privacy .limit{border-left:2px solid var(--ink);padding-left:18px}
+.privacy .ask-q{margin-top:72px;padding-top:32px;border-top:1px solid var(--rule)}
+@media (max-width:760px){.privacy .top{height:var(--ds-spacing-nav-mobile)}.privacy .top ul li:not(.keep){display:none}.privacy .doc{padding:48px 0 96px}.privacy .doc .lede{font-size:18px}.privacy .cols{grid-template-columns:1fr;gap:40px;margin-top:64px}.privacy .toc{position:static}.privacy .text section+section{margin-top:56px}.privacy .text p,.privacy .text li{font-size:17px}.privacy .text pre{padding:16px}.privacy .text pre code{font-size:14px}}

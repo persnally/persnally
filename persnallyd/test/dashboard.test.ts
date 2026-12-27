@@ -86,10 +86,14 @@ describe("preview mode cannot change anything", () => {
 });
 
 describe("the marketing preview", () => {
-  test("the site's iframe asks for demo data explicitly", () => {
+  test("every embed of the preview on the site asks for demo data explicitly", () => {
     // Otherwise the published preview renders the daemon-down state.
-    const page = readFileSync(join(root, "../web/src/app/page.tsx"), "utf-8");
-    assert.match(page, /src="\/dashboard-preview\.html\?demo=1"/);
+    const src = join(root, "../web/src");
+    const files = readdirSync(src, { recursive: true, encoding: "utf-8" }).filter((f) => /\.tsx?$/.test(f));
+    for (const f of files) {
+      const refs = readFileSync(join(src, f), "utf-8").match(/dashboard-preview\.html[^"'`\s]*/g) ?? [];
+      for (const ref of refs) assert.equal(ref, "dashboard-preview.html?demo=1", `${f} embeds the preview without ?demo=1`);
+    }
   });
 
   test("the site's copy is the artifact the daemon serves", () => {

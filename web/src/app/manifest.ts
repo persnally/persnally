@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Persnally builds a model of you from your own AI history, on your machine, and every AI you use reads it.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f2efe6",
-    theme_color: "#f2efe6",
+    background_color: "#eef1ed",
+    theme_color: "#eef1ed",
     icons: [
       { src: "/icons/android-chrome-192x192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/android-chrome-512x512.png", sizes: "512x512", type: "image/png" },
