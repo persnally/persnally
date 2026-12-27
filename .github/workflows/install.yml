@@ -5,7 +5,8 @@ name: Install smoke
 # before users do. Unconditional on main/dev, despite the macOS/Windows
 # minutes cost: this job is a required branch check, and a required check
 # tied to a path filter never reports (so never unblocks a merge) on any PR
-# that happens not to touch persnallyd/**.
+# that happens not to touch persnallyd/**. So the job always runs, and its
+# first step skips the rest when nothing the package ships changed.
 on:
   # Manual trigger: on 2026-08-06 pushes stopped producing runs entirely and
   # there was no way to force one.
@@ -34,15 +35,34 @@ jobs:
       run:
         shell: bash # one script across Linux/macOS/Windows runners
     steps:
+      # The check must report on every PR (it is required), but the build only
+      # matters when what it packs changed. Skipped steps leave the job green.
+      - name: Does this PR change what gets published?
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" -q '.[].filename')
+          if grep -qE '^(persnallyd/|README\.md$|LICENSE$|\.github/workflows/install\.yml$)' <<<"$files"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing the published package contains changed; skipping the install smoke."
+          fi
+
       - uses: actions/checkout@v7
+        if: steps.scope.outputs.run == 'true'
 
       - uses: actions/setup-node@v7
+        if: steps.scope.outputs.run == 'true'
         with:
           node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: persnallyd/package-lock.json
 
       - name: Build the publish artifact (tarball)
+        if: steps.scope.outputs.run == 'true'
         working-directory: persnallyd
         run: |
           npm ci
@@ -52,10 +72,12 @@ jobs:
           npm pack
 
       - name: Install the tarball globally (clean, production deps only)
+        if: steps.scope.outputs.run == 'true'
         working-directory: persnallyd
         run: npm install -g ./persnally-*.tgz
 
       - name: Smoke — bins resolve, native SQLite loads, store initializes
+        if: steps.scope.outputs.run == 'true'
         run: |
           set -euo pipefail
           # All three bins must be on PATH (don't execute persnally-mcp — it's a
