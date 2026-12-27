@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { preload } from "react-dom";
 import { OpenPanelComponent } from "@openpanel/nextjs";
-import { GITHUB, NPM, PRODUCT_HUNT, SITE } from "@/lib/links";
+import { GITHUB, PRODUCT_HUNT, SITE } from "@/lib/links";
 import "./_landing/design.css";
 
 // OpenPanel client id (public browser key) — kept out of source. Set
@@ -67,7 +67,7 @@ const jsonLd = {
         width: 512,
         height: 512,
       },
-      sameAs: [GITHUB, NPM, PRODUCT_HUNT],
+      sameAs: [GITHUB, PRODUCT_HUNT],
     },
     {
       "@type": "WebSite",

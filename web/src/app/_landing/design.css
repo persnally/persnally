@@ -2909,3 +2909,11 @@ h1 span:first-child{margin-left:-.033em}
 .vs-mem .vs-n{margin-top:4px!important}
 .vs-mem .vs-use{margin-top:auto!important}
 #compare .vs-mem .vs-x{margin-top:-16px!important}#compare .vs-mem .vs-n{margin-top:0!important}
+
+/* The install command is 51 characters and must read whole, on one line where the pill allows it. */
+@media (min-width:761px){
+  .hero-cmd code{font-size:14px;letter-spacing:-.02em}
+  #install .pill.cmd code,.plan-cta .pill.cmd code{font-size:15px;letter-spacing:-.01em}
+}
+@media (max-width:760px){.pill.cmd code{overflow-wrap:anywhere}}
+.plan-cta .pill.cmd code{white-space:normal;overflow-wrap:anywhere}

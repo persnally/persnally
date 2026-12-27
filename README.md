@@ -30,11 +30,12 @@ The fix isn't a better model. It's a layer underneath all of them that holds *yo
 ## The five-minute wow
 
 ```bash
-npm install -g persnally
-persnally setup
+curl -fsSL https://persnally.com/install.sh | bash
 ```
 
-One command builds your mirror: it finds Claude/ChatGPT exports in `~/Downloads`, reads your local Claude Code sessions and git repos, synthesizes an evidence-linked profile, connects your AI clients (Claude Code/Desktop, Cursor, Codex, Gemini CLI, Windsurf, Zed, VS Code), and opens the dashboard.
+No Node or npm needed. On Windows, in PowerShell: `irm https://persnally.com/install.ps1 | iex`. Run it again to upgrade.
+
+One command installs Persnally and builds your mirror: it finds Claude/ChatGPT exports in `~/Downloads`, reads your local Claude Code sessions and git repos, synthesizes an evidence-linked profile, connects your AI clients (Claude Code/Desktop, Cursor, Codex, Gemini CLI, Windsurf, Zed, VS Code), and opens the dashboard.
 
 For the richest result, export your data first ([claude.ai](https://claude.com) / [chatgpt.com](https://chatgpt.com) → Settings → Data export) and drop it in `~/Downloads` — then read a description of yourself that's sharper than your own bio, every sentence traceable to the conversations it came from.
 
