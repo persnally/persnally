@@ -6,7 +6,7 @@
 const BASE = process.env.PERSNALLYD_URL ?? "http://127.0.0.1:4983";
 
 export const DAEMON_HINT =
-  "persnallyd is not running. Start it with `persnallyd serve` (or install: npm i -g persnallyd), then retry.";
+  "persnallyd is not running. Start it with `persnally start`, then retry. Not installed? See https://persnally.com";
 
 export class DaemonUnreachable extends Error {
   constructor() { super(DAEMON_HINT); }

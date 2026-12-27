@@ -11,6 +11,8 @@ import { dirname, join } from "node:path";
 import { DATA_DIR, ensurePrivateDir, ensurePrivateFile } from "./paths.js";
 
 const PID_FILE = join(DATA_DIR, "daemon.pid");
+// Its own file, not a second line in the pidfile: an older CLI reads that as one number.
+const PORT_FILE = join(DATA_DIR, "daemon.port");
 export const LOG_FILE = join(DATA_DIR, "daemon.log");
 const PLIST_LABEL = "com.persnally.daemon";
 const PLIST_PATH = join(homedir(), "Library", "LaunchAgents", `${PLIST_LABEL}.plist`);
@@ -34,8 +36,16 @@ export function runningPid(): number | null {
   return null;
 }
 
-export function writePidFile(): void {
+/** The port the running daemon was started on, so a restart keeps it. Null if none is running or it predates this file. */
+export function runningPort(): number | null {
+  if (!runningPid() || !existsSync(PORT_FILE)) return null;
+  const port = Number(readFileSync(PORT_FILE, "utf-8").trim());
+  return Number.isInteger(port) && port > 0 ? port : null;
+}
+
+export function writePidFile(port: number): void {
   ensurePrivateDir(DATA_DIR);
+  writeFileSync(PORT_FILE, String(port));
   writeFileSync(PID_FILE, String(process.pid));
 }
 

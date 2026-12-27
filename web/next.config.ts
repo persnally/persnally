@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   // stray ~/package-lock.json, infers $HOME as the root, and Turbopack tries to
   // watch the entire home directory — the source of the dev-server crash.
   turbopack: { root: import.meta.dirname },
+  // PowerShell's `irm … | iex` needs text; .ps1 has no registered type.
+  headers: async () => [
+    { source: "/install.ps1", headers: [{ key: "Content-Type", value: "text/plain; charset=utf-8" }] },
+  ],
   images: {
     // The engravings are the page's whole weight. AVIF first, WebP for the
     // browsers that lack it; the sources are WebP already, so this is the last
