@@ -20,7 +20,7 @@ import { importNewCursorHistory } from "./importers/cursor.js";
 import { importNewCodexSessions } from "./importers/codex.js";
 import type { IncrementalImportResult } from "./importers/incremental.js";
 import { chooseExtractor, resolvedModels, ollamaTags, pullOllamaModel, RECOMMENDED_LOCAL_MODEL, type LlmExtract } from "./llm.js";
-import { refreshScopedProfiles, scopeKey, synthesizeProfile } from "./profile.js";
+import { ProfileSuperseded, refreshScopedProfiles, scopeKey, synthesizeProfile } from "./profile.js";
 import { searchContext } from "./search.js";
 import { importAllSources } from "./setup.js";
 import { refreshConventions, refreshVoice } from "./voice.js";
@@ -307,9 +307,15 @@ export function startDaemon(store: EventStore, port = DEFAULT_PORT): http.Server
       }
       if (req.method === "POST" && url.pathname === "/synthesize") {
         const engine = await chooseExtractor("profile");
-        const profile = await synthesizeProfile(store, engine.extract, engine.model)
-          .then((p) => { recordEngineSuccess(); return p; })
-          .catch((e: unknown) => { recordEngineFailure(e); throw e; });
+        let profile;
+        try {
+          profile = await synthesizeProfile(store, engine.extract, engine.model);
+          recordEngineSuccess();
+        } catch (e) {
+          if (e instanceof ProfileSuperseded) return json(res, 409, { error: e.message });
+          recordEngineFailure(e);
+          throw e;
+        }
         safeRefreshVoice(store, "dashboard"); // keep "how you write" current with the portrait
         // Scoped caches ride along; per-scope failures are logged, never fatal.
         await refreshScopedProfiles(store, engine.extract, engine.model);

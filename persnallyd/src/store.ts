@@ -145,6 +145,8 @@ export class EventStore {
       CREATE INDEX IF NOT EXISTS idx_events_src  ON events (source, ts);
       -- Consolidation selects by recorded_at (ingest time, not event time).
       CREATE INDEX IF NOT EXISTS idx_events_recorded ON events (recorded_at);
+      -- Not derived state, so not a view_ table: it must survive a view rebuild.
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
     `);
     // Views are derived state: on schema change, drop and re-derive rather than ALTER.
     const ver = (this.db.pragma("user_version", { simple: true }) as number) ?? 0;
@@ -612,12 +614,32 @@ export class EventStore {
     run(rows);
   }
 
-  saveProfile(p: StoredProfile): void {
-    this.db.prepare(
+  /**
+   * Bumped whenever cached profiles are dropped by a forget. A synthesis reads
+   * it before reading topics and passes it to its save: a forget that landed
+   * during the model call (another request, or a CLI process on its own
+   * connection) makes the save a no-op instead of restoring the forgotten prose.
+   */
+  forgetGeneration(): number {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'forget_gen'").get() as { value: number } | undefined;
+    return row?.value ?? 0;
+  }
+
+  /** Writes only if no forget ran since `generation` was read; returns whether it saved. */
+  private saveIfCurrent(generation: number | undefined, write: () => void): boolean {
+    return this.db.transaction(() => {
+      if (generation !== undefined && this.forgetGeneration() !== generation) return false;
+      write();
+      return true;
+    }).immediate();
+  }
+
+  saveProfile(p: StoredProfile, generation?: number): boolean {
+    return this.saveIfCurrent(generation, () => this.db.prepare(
       `INSERT INTO view_profile (id, headline, sections, generated_at, model)
        VALUES (1, @headline, @sections, @generated_at, @model)
        ON CONFLICT(id) DO UPDATE SET headline=@headline, sections=@sections, generated_at=@generated_at, model=@model`,
-    ).run({ ...p, sections: JSON.stringify(p.sections) });
+    ).run({ ...p, sections: JSON.stringify(p.sections) }));
   }
 
   getProfile(): StoredProfile | null {
@@ -629,12 +651,12 @@ export class EventStore {
 
   // Scoped profiles: one cached synthesis per distinct category set, so a
   // scoped client gets a narrative built only from what it may read.
-  saveScopedProfile(scopeKey: string, p: StoredProfile): void {
-    this.db.prepare(
+  saveScopedProfile(scopeKey: string, p: StoredProfile, generation?: number): boolean {
+    return this.saveIfCurrent(generation, () => this.db.prepare(
       `INSERT INTO view_scoped_profile (scope_key, headline, sections, generated_at, model)
        VALUES (@scope_key, @headline, @sections, @generated_at, @model)
        ON CONFLICT(scope_key) DO UPDATE SET headline=@headline, sections=@sections, generated_at=@generated_at, model=@model`,
-    ).run({ ...p, scope_key: scopeKey, sections: JSON.stringify(p.sections) });
+    ).run({ ...p, scope_key: scopeKey, sections: JSON.stringify(p.sections) }));
   }
 
   getScopedProfile(scopeKey: string): StoredProfile | null {
@@ -946,16 +968,40 @@ export class EventStore {
     // Rows are merged, so what the user sees as one interest can span several
     // phrasings. Delete the whole row they were looking at — a partial delete
     // would leave the topic on screen after reporting it forgotten.
-    const ids = this.topicEventIds(key);
-    this.addDerivedDescendants(ids);
-    const del = this.db.prepare("DELETE FROM events WHERE id = ?");
-    const run = this.db.transaction((toDelete: string[]) => {
-      for (const id of toDelete) del.run(id);
-    });
-    run([...ids]);
+    const deleted = this.deleteWithDescendants(() => this.topicEventIds(key));
     this.rebuild();
     this.reclaim();
-    return ids.size;
+    return deleted;
+  }
+
+  /**
+   * Selects, walks and deletes in one write transaction, so a concurrent
+   * forget can't make it count rows it didn't delete, and a failure leaves
+   * events and profiles as they were. Returns rows actually deleted.
+   */
+  private deleteWithDescendants(select: () => Set<string>): number {
+    return this.db.transaction(() => {
+      const ids = select();
+      this.addDerivedDescendants(ids);
+      const del = this.db.prepare("DELETE FROM events WHERE id = ?");
+      let deleted = 0;
+      for (const id of ids) deleted += del.run(id).changes;
+      if (deleted) this.dropProfiles();
+      return deleted;
+    }).immediate();
+  }
+
+  /**
+   * Synthesized profiles are prose written from the topics, so they can quote
+   * what was just forgotten, and their evidence links cannot prove they don't.
+   * Every cached profile goes; context reads fall back to topics until the
+   * next `persnally profile`.
+   */
+  private dropProfiles(): void {
+    this.db.exec("DELETE FROM view_profile; DELETE FROM view_scoped_profile;");
+    this.db.prepare(
+      "INSERT INTO meta (key, value) VALUES ('forget_gen', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1",
+    ).run();
   }
 
   /**
@@ -1023,14 +1069,15 @@ export class EventStore {
     ).all(source) as { batch: string; version: number | null; events: number; at: string }[]);
   }
 
-  /** Removes every event from one import batch — a bad import is fully reversible. */
+  /** Removes every event from one import batch, and everything derived from them — a bad import is fully reversible. */
   forgetBatch(batch: string): number {
-    const result = this.db
-      .prepare("DELETE FROM events WHERE json_extract(provenance, '$.batch') = ?")
-      .run(batch);
+    const deleted = this.deleteWithDescendants(() => new Set(
+      (this.db.prepare("SELECT id FROM events WHERE json_extract(provenance, '$.batch') = ?").all(batch) as { id: string }[])
+        .map((r) => r.id),
+    ));
     this.rebuild();
     this.reclaim();
-    return result.changes;
+    return deleted;
   }
 
   forgetAll(): void {
@@ -1038,10 +1085,10 @@ export class EventStore {
     // and claim text verbatim, so leaving it would keep "deleted" content
     // readable in the database file (the residue guarantee in deletion.test.ts
     // catches exactly this).
-    this.db.exec(
-      "DELETE FROM events; DELETE FROM view_topics; DELETE FROM view_profile;"
-      + " DELETE FROM view_scoped_profile; DELETE FROM view_search;",
-    );
+    this.db.transaction(() => {
+      this.db.exec("DELETE FROM events; DELETE FROM view_topics; DELETE FROM view_search;");
+      this.dropProfiles();
+    }).immediate();
     this.reclaim();
     // Only on the full wipe: rebuilds the file so even pages freed before
     // secure_delete was enabled (an install that upgraded into it) are gone.

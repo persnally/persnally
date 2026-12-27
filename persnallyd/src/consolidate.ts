@@ -11,7 +11,7 @@ import { loadConfig, saveConfig } from "./config.js";
 import { refreshConventions, type ConventionRoots } from "./voice.js";
 import { newEvent, PAYLOAD_SCHEMAS, type PersnallyEvent } from "./events.js";
 import { chooseExtractor, type ChosenExtractor } from "./llm.js";
-import { refreshScopedProfiles, synthesizeProfile } from "./profile.js";
+import { ProfileSuperseded, refreshScopedProfiles, synthesizeProfile } from "./profile.js";
 import type { EventStore } from "./store.js";
 
 const ASSERTION_MIN_SIGNALS = 5;
@@ -118,9 +118,14 @@ export async function runConsolidation(
   let profileRefreshed = false;
   if (engine && newSignals.length >= PROFILE_MIN_SIGNALS) {
     const profileEngine = await chooseExtractor("profile");
-    await synthesizeProfile(store, profileEngine.extract, profileEngine.model);
-    await refreshScopedProfiles(store, profileEngine.extract, profileEngine.model);
-    profileRefreshed = true;
+    try {
+      await synthesizeProfile(store, profileEngine.extract, profileEngine.model);
+      await refreshScopedProfiles(store, profileEngine.extract, profileEngine.model);
+      profileRefreshed = true;
+    } catch (e) {
+      // A forget during the model call: the next run rewrites it from what is left.
+      if (!(e instanceof ProfileSuperseded)) throw e;
+    }
   }
 
   saveConfig({ last_consolidation: now.toISOString() });
