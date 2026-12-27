@@ -55,17 +55,26 @@
     }
 
     $upgrade = Test-Path $app
-    $running = $upgrade -and (Test-Path (Join-Path $HOME '.persnally\daemon.pid'))
+    $data = if ($env:PERSNALLY_DIR) { $env:PERSNALLY_DIR } else { Join-Path $HOME '.persnally' }
+    $running = $upgrade -and (Test-Path "$data\daemon.pid")
+    $port = if (Test-Path "$data\daemon.port") { '--port', (Get-Content "$data\daemon.port") } else { @() }
     if ($upgrade) {
       # Windows will not move a folder while a program in it is running.
       if ($running) { & "$bin\persnally.cmd" stop | Out-Null }
       try { Move-Item $app "$tmp\previous" }
-      catch { throw 'Persnally is in use. Close your AI apps, then run this again.' }
+      catch {
+        if ($running) { & "$bin\persnally.cmd" start @port | Out-Null }
+        throw 'Persnally is in use. Close your AI apps, then run this again.'
+      }
     }
     try { Move-Item $new $app }
-    catch { if ($upgrade) { Move-Item "$tmp\previous" $app }; throw }
+    catch {
+      if ($upgrade) { Move-Item "$tmp\previous" $app }
+      if ($running) { & "$bin\persnally.cmd" start @port | Out-Null }
+      throw
+    }
     Write-Host "Persnally $installed is installed."
-    if ($running) { & "$bin\persnally.cmd" start }
+    if ($running) { & "$bin\persnally.cmd" start @port }
 
     $path = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (($path -split ';') -notcontains $bin) {

@@ -106,12 +106,24 @@ jobs:
           PATH=/usr/bin:/bin bash -c "$hook" # exits 127 if the command is not found
           persnally stop
 
-      - name: Upgrade in place restarts the daemon and keeps the data
+      - name: Upgrade in place restarts the daemon on its port (Windows)
+        if: steps.scope.outputs.run == 'true' && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          persnally start --port 15111
+          $env:PERSNALLY_DOWNLOAD_BASE = "file:///$($PWD.Path.Replace('\', '/'))/persnallyd/native"
+          Get-Content -Raw web/public/install.ps1 | Invoke-Expression
+          curl.exe -fsS http://127.0.0.1:15111/health
+          if ($LASTEXITCODE) { exit 1 }
+          persnally stop
+
+      - name: Upgrade in place restarts the daemon on its port
         if: steps.scope.outputs.run == 'true' && runner.os != 'Windows'
         run: |
           set -euo pipefail
-          persnally start
+          persnally start --port 15111
           PERSNALLY_DOWNLOAD_BASE="file://$PWD/persnallyd/native" bash < web/public/install.sh | tee out.txt
           grep -q restarted out.txt
+          curl -fsS http://127.0.0.1:15111/health
           persnally status
           persnally stop
