@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { newEvent } from "../src/events.js";
 import { EventStore } from "../src/store.js";
+import { ProfileSuperseded, synthesizeProfile, synthesizeScopedProfile } from "../src/profile.js";
 
 const dirs: string[] = [];
 after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
@@ -227,6 +228,59 @@ describe("derived state goes with what it was derived from", () => {
     store.saveProfile(profile("Runs kubernetes."));
     assert.equal(store.forgetTopic("never-seen"), 0);
     assert.equal(store.forgetBatch("no-such-batch"), 0);
+    assert.ok(store.getProfile());
+    store.close();
+  });
+});
+
+describe("a forget during synthesis wins over the synthesis", () => {
+  const written = { headline: "Lives in kubernetes", sections: [{ title: "Focus", body: "kubernetes, all day", evidence_event_ids: [] }] };
+
+  test("a forget during the model call discards the profile instead of saving it", async () => {
+    const { store } = freshStore();
+    store.append([topic("kubernetes")]);
+    store.rebuild();
+    await assert.rejects(
+      () => synthesizeProfile(store, async () => { store.forgetTopic("kubernetes"); return written; }),
+      ProfileSuperseded,
+    );
+    assert.equal(store.getProfile(), null);
+    store.close();
+  });
+
+  test("the scoped synthesis is guarded the same way", async () => {
+    const { store } = freshStore();
+    store.append([topic("kubernetes")]);
+    store.rebuild();
+    await assert.rejects(
+      () => synthesizeScopedProfile(store, ["health"], async () => { store.forgetBatch("batch-1"); return written; }),
+      ProfileSuperseded,
+    );
+    assert.equal(store.getScopedProfile("health"), null);
+    store.close();
+  });
+
+  test("a forget from another connection (a CLI process) is seen too", () => {
+    const { store, path } = freshStore();
+    store.append([topic("kubernetes")]);
+    store.rebuild();
+    const generation = store.forgetGeneration();
+    const cli = new EventStore(path);
+    cli.forgetTopic("kubernetes");
+    cli.close();
+    const p = { ...written, generated_at: new Date().toISOString(), model: "test" };
+    assert.equal(store.saveProfile(p, generation), false);
+    assert.equal(store.getProfile(), null);
+    store.close();
+  });
+
+  test("a second forget of the same batch deletes nothing and keeps a newer profile", () => {
+    const { store } = freshStore();
+    store.append([topic("kubernetes")]);
+    store.rebuild();
+    assert.equal(store.forgetBatch("batch-1"), 1);
+    store.saveProfile({ ...written, generated_at: new Date().toISOString(), model: "test" });
+    assert.equal(store.forgetBatch("batch-1"), 0);
     assert.ok(store.getProfile());
     store.close();
   });

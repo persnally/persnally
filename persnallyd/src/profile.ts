@@ -50,11 +50,20 @@ export function pruneEvidence<T extends z.infer<typeof profileSchema>>(parsed: T
   return { ...parsed, sections };
 }
 
+/** A forget ran during synthesis, so the result was discarded: it was written from what was forgotten. Not an engine failure. */
+export class ProfileSuperseded extends Error {
+  constructor() {
+    super("Something was forgotten while the portrait was being written, so it was discarded. Run it again.");
+    this.name = "ProfileSuperseded";
+  }
+}
+
 export async function synthesizeProfile(
   store: EventStore,
   extract: LlmExtract = anthropicExtract,
   model: string = DEFAULT_PROFILE_MODEL,
 ): Promise<Profile> {
+  const generation = store.forgetGeneration();
   const topics = store.topics(30);
   const assertions = store.query({ type: "signal.assertion", limit: 200 });
   if (!topics.length && !assertions.length) {
@@ -102,7 +111,7 @@ export async function synthesizeProfile(
   ]);
   const parsed = pruneEvidence(profileSchema.parse(raw), offered);
   const profile: Profile = { ...parsed, generated_at: new Date().toISOString(), model };
-  store.saveProfile(profile);
+  if (!store.saveProfile(profile, generation)) throw new ProfileSuperseded();
   return profile;
 }
 
@@ -127,6 +136,7 @@ export async function synthesizeScopedProfile(
   extract: LlmExtract = anthropicExtract,
   model: string = DEFAULT_PROFILE_MODEL,
 ): Promise<Profile | null> {
+  const generation = store.forgetGeneration();
   const topics = store.topics(1000).filter((t) => allowed.includes(t.category as Category)).slice(0, 30);
   if (!topics.length) return null;
 
@@ -144,7 +154,7 @@ export async function synthesizeScopedProfile(
   const offered = new Set(topics.map((t) => t.event_ids[0] ?? ""));
   const parsed = pruneEvidence(profileSchema.parse(raw), offered);
   const profile: Profile = { ...parsed, generated_at: new Date().toISOString(), model };
-  store.saveScopedProfile(scopeKey(allowed), profile);
+  if (!store.saveScopedProfile(scopeKey(allowed), profile, generation)) throw new ProfileSuperseded();
   return profile;
 }
 
