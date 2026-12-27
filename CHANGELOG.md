@@ -2,6 +2,13 @@
 
 All notable changes to Persnally will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Forgetting a topic now takes the claims an import wrote about it.** They were stored beside the topic with no link to it, so they survived the delete and fed the next profile. Every claim from the conversations the topic came up in goes, along with any other claim that names it. That includes claims from those conversations about something else: they can't be told apart reliably, so the delete errs towards removing. A claim from a memory snapshot that describes the topic in other words is still not found.
+- **Forgetting a topic or undoing an import drops the written profile**, which could keep quoting what was deleted, and undoing an import also removes the claims derived from it (#329).
+
 ## [3.3.0] - 2026-09-22
 
 The portrait Persnally builds is accurate enough to be too intimate to post, so there is now a cut of it you can: `persnally export --md --public`. And Persnally can now measure whether an install turns into use — through a funnel ping that is off until you say yes and shows you the literal payload first.

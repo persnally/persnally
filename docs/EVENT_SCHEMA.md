@@ -199,8 +199,11 @@ Every event answers "where did this come from?" without copying content:
 
 ## Deletion semantics
 
-- **Forget a topic:** hard-delete all events whose payload references it (+ derived events
-  whose `from` chain includes them), then rebuild views.
+- **Forget a topic:** hard-delete its topic events, every assertion imported from the same
+  conversations, every other assertion that names the topic, and derived events whose `from`
+  chain includes any of them. Then drop cached profiles and rebuild views. Not found: an
+  assertion with no `conversation_uuid` (a memory snapshot) that describes the topic in other
+  words, and a nightly assertion past the 100 source ids it records.
 - **Forget a source:** delete by `source` or import `batch` (one bad import is fully reversible).
 - **Forget everything:** drop the database. No cloud copy exists unless Phase 4 sync is opted into.
 
